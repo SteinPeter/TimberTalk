@@ -1,41 +1,75 @@
-/* Gestaltung der Seite: Reiterleiste oben, darunter der gewählte Bereich.
+/* Gestaltung der Seite: oben die Leiste mit Logo, Glocke und Konto, links die Reiter, daneben
+   der gewählte Bereich.
    Alle Farben stehen als Variablen hier oben – je einmal für hell, dunkel und erhöhten Kontrast.
-   Hell oder dunkel folgt der Einstellung des Betriebssystems; einen eigenen Schalter gibt es nicht.
+   Die Palette ist aus warmen Holztönen: Birke als Hintergrund, Nussbaum als Akzent.
+   Hell oder dunkel folgt der Einstellung des Geräts („Automatisch“). In den Einstellungen →
+   Erscheinungsbild lässt sich „Hell“ oder „Dunkel“ fest wählen (shared/theme.js): Das setzt
+   data-theme="light" oder "dark" auf <html>.
+   Darum steht jede dunkle Regel zweimal – einmal für „System dunkel, nicht auf hell gestellt“,
+   einmal für „auf dunkel gestellt“. Wer eine dunkle Farbe ändert, ändert BEIDE.
    Kontrast von Text zu Hintergrund steht jeweils dahinter (mindestens 4,5:1, Ziel 7:1). */
 
 :root {
   color-scheme: light dark;
-  --text: #22201d; /* 15,3:1 auf --page */
-  --muted: #6b6560; /* 5,4:1 auf --page */
-  --page: #faf8f5;
-  --card: #ffffff;
-  --line: #e3ded7;
-  --accent: #8a5a2b; /* 5,9:1 auf --card */
+  --text: #2e241b; /* Espresso – 13,0:1 auf --page */
+  --muted: #6e5f50; /* 5,3:1 auf --page, 6,0:1 auf --card */
+  --page: #f3ede3; /* Birke */
+  --card: #fffcf7; /* Creme */
+  --line: #e2dbd4;
+  --accent: #9a4f26; /* Nussbaum – 5,8:1 auf --card; --card als Schrift darauf ebenso */
+  --sidebar-width: 0px; /* Breite der Reiter-Leiste links – 0 auf dem Handy (siehe unten) */
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --text: #f2eee9; /* 15,0:1 auf --page */
-    --muted: #b5ada4; /* 7,8:1 auf --page */
-    --page: #1c1a18;
-    --card: #272421;
-    --line: #3d3833;
-    --accent: #d6a06a; /* 6,7:1 auf --card */
+  :root:not([data-theme="light"]) {
+    --text: #f2e9dd; /* 15,6:1 auf --page */
+    --muted: #bcae9d; /* 8,6:1 auf --page, 7,8:1 auf --card */
+    --page: #16110d; /* Walnuss */
+    --card: #231b15;
+    --line: #4e3e30;
+    --accent: #e0a072; /* Teak – 7,6:1 auf --card; --card als Schrift darauf ebenso */
   }
 }
 
-/* Erhöhter Kontrast (Einstellung im Betriebssystem): kräftigere Grautöne und Rahmen. */
+/* Dieselben dunklen Werte, wenn der Knopf auf dunkel steht. */
+:root[data-theme="dark"] {
+  --text: #f2e9dd;
+  --muted: #bcae9d;
+  --page: #16110d;
+  --card: #231b15;
+  --line: #4e3e30;
+  --accent: #e0a072;
+}
+
+/* Formularfelder und Scrollbalken des Browsers passen sich ebenfalls an. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Erhöhter Kontrast (Einstellung im Betriebssystem): kräftigere Brauntöne und Rahmen.
+   Erst die hellen Werte, danach die dunklen – bei gleichem Gewicht gewinnt die spätere Regel. */
 @media (prefers-contrast: more) {
-  :root {
-    --muted: #4f4a45; /* 8,3:1 auf --page */
-    --line: #8f877e; /* 3,3:1 auf --page */
+  :root:not([data-theme="dark"]) {
+    --muted: #4a3d31; /* 9,0:1 auf --page */
+    --line: #8f7f6f; /* 3,3:1 auf --page */
   }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root {
-    --muted: #d4cdc5; /* 11,0:1 auf --page */
-    --line: #8a8279; /* 4,6:1 auf --page */
+  :root:not([data-theme="light"]) {
+    --muted: #e0d5c7; /* 13,0:1 auf --page */
+    --line: #94826f; /* 5,1:1 auf --page */
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] {
+    --muted: #e0d5c7;
+    --line: #94826f;
   }
 }
 
@@ -77,6 +111,11 @@ body {
   border-radius: 0.375rem 0.375rem 0 0;
 }
 
+/* Steht der Knopf ☰ davor, braucht das Logo keinen Ausgleich nach links. */
+.nav-toggle + .brand {
+  margin-left: 0;
+}
+
 .brand:hover {
   color: var(--accent);
 }
@@ -96,13 +135,19 @@ body {
   color: var(--accent);
 }
 
-/* Auf schmalen Bildschirmen brechen die Reiter in eine zweite Zeile um. */
+/* Die Reiter stehen untereinander in einer Leiste am linken Rand. Wie sie dorthin kommt, steht
+   unten: auf breiten Bildschirmen fest, auf dem Handy als Menü zum Aufklappen. */
 .tabs {
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: 0 0.25rem;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
   min-width: 0;
+}
+
+/* Vor der Anmeldung gibt es keine Reiter (app.js setzt hidden) – dann auch keine leere Leiste. */
+.tabs[hidden] {
+  display: none;
 }
 
 .brand,
@@ -110,22 +155,84 @@ body {
   flex: none;
 }
 
-/* Wird es eng: oben Logo, Glocke und Foto, darunter eine eigene Zeile für die Reiter (die bei
-   Bedarf weiter umbrechen). */
-@media (max-width: 60rem) {
+/* Breite Bildschirme (PC, Tablet): Die Leiste oben bleibt beim Scrollen stehen, darunter links
+   die Reiter-Leiste. Der Inhalt steht mittig im Platz rechts daneben (main, weiter unten).
+   Ohne Reiter (Anmeldung) gibt es keine Leiste, also auch keinen Abstand links. */
+@media (min-width: 40.01rem) {
+  :root:has(.tabs:not([hidden])) {
+    --sidebar-width: 13rem;
+  }
+
   .topbar {
-    padding-bottom: 0.25rem;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    box-sizing: border-box;
+    height: 3.5rem;
+    flex-wrap: nowrap;
   }
 
   .tabs {
-    flex-basis: 100%;
-    order: 3;
+    position: fixed;
+    inset: 3.5rem auto 0 0;
+    box-sizing: border-box;
+    width: var(--sidebar-width);
+    padding: 1rem 0.75rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--card);
+    border-right: 1px solid var(--line);
+    transition: width 0.2s ease, padding 0.2s ease;
+  }
+
+  main {
+    transition: margin-left 0.2s ease;
+  }
+
+  /* Kompakt (Knopf ☰ oben links, app.js setzt sidebar-compact auf <html>): nur die Piktogramme.
+     Sie stehen an derselben Stelle wie ausgeklappt (gleicher Abstand links), so springt beim
+     Aufklappen nichts. Der Name bleibt für Bildschirmleser im Link, nur durchsichtig; was über
+     den Rand ragt, schneidet die Leiste ab (overflow-x: hidden). */
+  :root.sidebar-compact:has(.tabs:not([hidden])) {
+    --sidebar-width: 4.25rem;
+  }
+
+  .sidebar-compact .tab-label {
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+
+  /* Kompakt und mit der Maus darüber (oder per Tabulator hineingesprungen): Die Leiste klappt
+     vorübergehend auf und legt sich mit Schatten über den Inhalt – der Inhalt bleibt stehen, weil
+     --sidebar-width gleich bleibt. Die kleine Verzögerung verhindert, dass sie beim bloßen
+     Vorbeifahren aufspringt; Zuklappen geht sofort. Nach einem Mausklick bleibt sie nicht offen
+     (:focus-visible gilt nur für die Tastatur). */
+  .sidebar-compact .tabs:hover,
+  .sidebar-compact .tabs:has(:focus-visible) {
+    width: 13rem;
+    box-shadow: 0.5rem 0 1.5rem rgb(0 0 0 / 15%);
+    transition-delay: 0.15s;
+  }
+
+  .sidebar-compact .tabs:hover .tab-label,
+  .sidebar-compact .tabs:has(:focus-visible) .tab-label {
+    opacity: 1;
+    transition-delay: 0.25s;
   }
 }
 
-/* Knopf ☰ fürs Seitenmenü – nur auf dem Handy (siehe unten). */
+@media (min-width: 40.01rem) and (prefers-reduced-motion: reduce) {
+  .tabs,
+  .tab-label,
+  main {
+    transition: none;
+  }
+}
+
+/* Knopf ☰ oben links (app.js, sideMenu()): auf breiten Bildschirmen klappt er die Reiter-Leiste
+   ein und aus, auf dem Handy öffnet er das Seitenmenü (siehe unten). */
 .nav-toggle {
-  display: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 2.75rem;
@@ -234,22 +341,6 @@ body {
     visibility: visible;
   }
 
-  .topbar .tabs a {
-    display: flex;
-    align-items: center;
-    box-sizing: border-box;
-    min-height: 2.75rem;
-    padding: 0.5rem 0.75rem;
-    border-bottom: 0;
-    border-left: 3px solid transparent;
-    border-radius: 0.375rem;
-  }
-
-  .topbar .tabs a[aria-current="page"] {
-    background: var(--page);
-    border-left-color: var(--accent);
-  }
-
   .nav-backdrop:not([hidden]) {
     position: fixed;
     inset: 3.5rem 0 0 0;
@@ -265,23 +356,50 @@ body {
   }
 }
 
+/* Ein Reiter: Piktogramm und Name in einer Zeile, so hoch wie ein Fingertipp (44 px). */
 .tabs a {
-  padding: 0.75rem 0.55rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  white-space: nowrap;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.6rem;
   color: var(--muted);
   text-decoration: none;
-  white-space: nowrap;
-  border-bottom: 3px solid transparent;
+  border-left: 3px solid transparent;
+  border-radius: 0.375rem;
+}
+
+/* Piktogramm eines Reiters (shared/tab-icons.js): Linien in der Farbe des Textes. */
+.tab-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .tabs a:hover {
   color: var(--text);
+  background: var(--page);
 }
 
-/* Der gewählte Reiter: app.js setzt aria-current="page". */
+.tabs a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Der gewählte Reiter (app.js setzt aria-current="page"): fett, hinterlegt und links ein Balken
+   in Akzentfarbe – nicht nur Farbe. */
 .tabs a[aria-current="page"] {
   color: var(--text);
   font-weight: 600;
-  border-bottom-color: var(--accent);
+  background: var(--page);
+  border-left-color: var(--accent);
 }
 
 /* Rechts in der Leiste: wer angemeldet ist, und „Abmelden“ (F10). */
@@ -572,9 +690,12 @@ body {
 
 /* --- Bereiche --- */
 
+/* Mittig im Platz rechts neben der Reiter-Leiste: Links bleibt mindestens die Leiste frei, der
+   Rest verteilt sich gleich auf beide Seiten (50rem = 48rem Inhalt + 2 × 1rem Rand).
+   Auf dem Handy ist --sidebar-width 0 – dann steht der Inhalt einfach mittig. */
 main {
   max-width: 48rem;
-  margin: 0 auto;
+  margin: 0 auto 0 max(var(--sidebar-width), calc((100% + var(--sidebar-width) - 50rem) / 2));
   padding: 2rem 1rem;
 }
 
@@ -1191,10 +1312,10 @@ h1 {
   display: none;
 }
 
-/* Die Plantafel ist breiter als <main>; sie darf bis an den Rand gehen und scrollt sonst seitlich.
-   Die Namen bleiben beim Scrollen links stehen. */
+/* Die Plantafel ist breiter als <main>; sie darf bis an den Rand gehen (links bis an die
+   Reiter-Leiste) und scrollt sonst seitlich. Die Namen bleiben beim Scrollen links stehen. */
 .planning-board-wrap {
-  margin-inline: calc(50% - min(50vw, 40rem));
+  margin-inline: calc(50% - min((100vw - var(--sidebar-width)) / 2, 40rem));
   padding-inline: 1rem;
 }
 
@@ -1260,24 +1381,35 @@ h1 {
 /* Farben je Terminart (planning.js setzt planning-kind-<art>). Der Balken links und ein leichter
    Hauch im Hintergrund zeigen die Art; die Legende über der Woche nennt sie mit Namen.
    Kontrast des Balkens zur Karte: hell und dunkel mindestens 4,5:1 (Grafik braucht 3:1).
-   Bewusst nicht die Akzentfarbe: die bedeutet „klickbar“. */
-.planning-kind-job { --kind: #2b6cb0; } /* Baustelle: Blau, 5,3:1 */
-.planning-kind-workshop { --kind: #2f7d4f; } /* Werkstatt: Grün, 5,2:1 */
-.planning-kind-appointment { --kind: #7b4bb7; } /* Termin, Beratung, Besichtigung: Violett, 6,1:1 */
-.planning-kind-vacation { --kind: #6b6560; } /* Urlaub: Grau, 5,8:1 */
-.planning-kind-sick { --kind: #b4382f; } /* Krank: Rot, 5,9:1 */
-.planning-kind-school { --kind: #8a6500; } /* Berufsschule: Ocker, 5,4:1 */
-:root { --holiday: #b02a6b; } /* Feiertag: Magenta, 6,0:1 */
+   Bewusst nicht die Akzentfarbe: die bedeutet „klickbar“.
+   Gedämpfte Töne passend zur Holz-Palette; Berufsschule bleibt Oliv-Ocker, damit sie sich vom
+   Nussbaum-Akzent abhebt. */
+.planning-kind-job { --kind: #3c5f7d; } /* Baustelle: Schiefer, 6,6:1 */
+.planning-kind-workshop { --kind: #4d6b2c; } /* Werkstatt: Moos, 5,9:1 */
+.planning-kind-appointment { --kind: #7b4c6c; } /* Termin, Beratung, Besichtigung: Pflaume, 6,6:1 */
+.planning-kind-vacation { --kind: #6e5f50; } /* Urlaub: Holzgrau, 6,0:1 */
+.planning-kind-sick { --kind: #a83a2c; } /* Krank: Ziegel, 6,2:1 */
+.planning-kind-school { --kind: #8a6500; } /* Berufsschule: Ocker, 5,2:1 */
+:root { --holiday: #b02a6b; } /* Feiertag: Magenta, 6,1:1 */
 
+/* Dunkel – zweimal wie oben bei den Farben: System dunkel oder Knopf auf dunkel. */
 @media (prefers-color-scheme: dark) {
-  .planning-kind-job { --kind: #79aee8; }
-  .planning-kind-workshop { --kind: #6cc08f; }
-  .planning-kind-appointment { --kind: #b896ec; }
-  .planning-kind-vacation { --kind: #b5ada4; }
-  .planning-kind-sick { --kind: #f08a80; }
-  .planning-kind-school { --kind: #e0b85a; }
-  :root { --holiday: #ee8cbc; }
+  :root:not([data-theme="light"]) .planning-kind-job { --kind: #8fb3d1; }
+  :root:not([data-theme="light"]) .planning-kind-workshop { --kind: #a5c37e; }
+  :root:not([data-theme="light"]) .planning-kind-appointment { --kind: #d3a5c4; }
+  :root:not([data-theme="light"]) .planning-kind-vacation { --kind: #bcae9d; }
+  :root:not([data-theme="light"]) .planning-kind-sick { --kind: #ec8a78; }
+  :root:not([data-theme="light"]) .planning-kind-school { --kind: #e0b85a; }
+  :root:not([data-theme="light"]) { --holiday: #ee8cbc; }
 }
+
+:root[data-theme="dark"] .planning-kind-job { --kind: #8fb3d1; }
+:root[data-theme="dark"] .planning-kind-workshop { --kind: #a5c37e; }
+:root[data-theme="dark"] .planning-kind-appointment { --kind: #d3a5c4; }
+:root[data-theme="dark"] .planning-kind-vacation { --kind: #bcae9d; }
+:root[data-theme="dark"] .planning-kind-sick { --kind: #ec8a78; }
+:root[data-theme="dark"] .planning-kind-school { --kind: #e0b85a; }
+:root[data-theme="dark"] { --holiday: #ee8cbc; }
 
 /* Ein Termin: links ein Balken in der Farbe seiner Art, nur der Name – höchstens zwei Zeilen
    (zu lang: „…“, ganz im Tooltip).
@@ -1304,8 +1436,32 @@ button.planning-chip {
   cursor: pointer;
 }
 
-button.planning-chip:hover {
+button.planning-chip:hover,
+.planning-chip-card:hover {
   border-color: var(--kind, var(--accent));
+}
+
+/* Tagesansicht mit Planungsrecht: Das Kärtchen ist kein Knopf (es enthält den Link zu Google
+   Maps), aber ganz anklickbar; der Name darin ist der Knopf für Tastatur und Bildschirmleser. */
+.planning-chip-card {
+  cursor: pointer;
+}
+
+.planning-chip-edit {
+  display: block;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* Im Dialog unter dem Feld „Ort“. */
+.planning-route {
+  margin: 0.25rem 0 0;
 }
 
 .planning-chip-absence {
@@ -1329,11 +1485,12 @@ button.planning-chip:hover {
   padding-left: 0.35rem;
 }
 
-/* Legende der Farben unter der Leiste. */
+/* Legende der Farben unter der Leiste – zugleich der Filter (planning.js, fillLegend()). */
 .planning-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  align-items: center;
+  gap: 0.4rem;
   margin: -0.25rem 0 1rem;
   padding: 0;
   font-size: 0.8125rem;
@@ -1359,6 +1516,71 @@ button.planning-chip:hover {
 
 .planning-swatch-holiday {
   --kind: var(--holiday);
+}
+
+/* Eine Terminart als Filterknopf: eine Kapsel mit Farbkästchen und Namen. Gedrückt
+   (aria-pressed="true") hat sie einen Haken, einen Rahmen in Akzentfarbe und fette Schrift –
+   nicht nur Farbe. Auf Touch-Geräten so hoch wie ein Fingertipp (44 px). */
+.planning-filter,
+.planning-filter-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.7rem;
+  font: inherit;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.planning-filter:hover {
+  color: var(--text);
+  background: var(--card);
+}
+
+.planning-filter[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--text);
+  background: var(--card);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.planning-filter[aria-pressed="true"]::before {
+  content: "✓";
+  color: var(--accent);
+}
+
+.planning-filter-reset {
+  font-weight: 600;
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.planning-filter-reset:hover {
+  background: var(--card);
+}
+
+.planning-filter:focus-visible,
+.planning-filter-reset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* „Feiertag“ ist nur Erklärung, kein Filter: ohne Rahmen, aber gleich hoch wie die Knöpfe. */
+.planning-legend-note {
+  min-height: 2.25rem;
+  padding-inline: 0.35rem;
+}
+
+@media (hover: none) {
+  .planning-filter,
+  .planning-filter-reset {
+    min-height: 2.75rem;
+  }
 }
 
 .planning-chip-kind {
@@ -1474,6 +1696,319 @@ details.planning-chip[open] .planning-chip-title {
 .planning-free {
   margin: 0;
   color: var(--muted);
+}
+
+/* Tag | Woche | Monat: drei Knöpfe in einem Rahmen. Der gewählte (aria-pressed="true") ist in
+   Akzentfarbe gefüllt und fett – nicht nur Farbe. --card als Schrift auf --accent: 5,8:1 hell,
+   7,6:1 dunkel. */
+.planning-range {
+  display: inline-flex;
+  padding: 0.15rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.planning-range button {
+  min-height: 2.4rem;
+  min-width: 4rem;
+  padding: 0.3rem 0.75rem;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.planning-range button:hover {
+  background: var(--page);
+}
+
+.planning-range button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--card);
+  background: var(--accent);
+}
+
+.planning-range button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Handy: die Knöpfe zum Blättern etwas enger, damit auch „‹ Vormonat · Heute · Folgemonat ›“ in
+   eine Zeile passt (Höhe bleibt 44 px). */
+@media (max-width: 40rem) {
+  .planning-nav .button-quiet {
+    padding-inline: 0.7rem;
+  }
+}
+
+/* Tagesansicht: Die Termine zeigen ihre Einzelheiten gleich mit, der Name wird nicht
+   abgeschnitten. */
+.planning-chip-full {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.planning-chip-full .planning-chip-title {
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+}
+
+/* Tag und Woche: ein langer Streifen aus Tagesspalten (planning.js, showStrip()), der seitlich
+   scrollt. Die Breiten setzt planning.js: --planning-name (Namensspalte), --planning-col (ein Tag)
+   und --planning-days (wie viele Tage geladen sind). Eingerastet wird in planning.js (settle()),
+   nicht mit CSS scroll-snap – das bräuchte eine halbe Spalte Auslenkung. Ohne sichtbaren
+   Scrollbalken; zum Blättern gibt es auch die Knöpfe. overscroll-behavior verhindert, dass der
+   Browser beim Wischen am Rand „Zurück“ auslöst. */
+.planning-strip {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.planning-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* Woche auf der Plantafel: Der Streifen geht bis 1rem vor den Rand. */
+.planning-strip.planning-board-wrap {
+  margin-inline: calc(50% - min((100vw - var(--sidebar-width)) / 2 - 1rem, 39rem));
+  padding-inline: 0;
+}
+
+.planning-strip .planning-board {
+  width: calc(var(--planning-name) + var(--planning-days) * var(--planning-col));
+  min-width: 0;
+}
+
+/* border-box: Die Breite schließt Innenabstand und Rand ein – sonst wären die Spalten breiter
+   als berechnet und der Streifen rastete schief ein. */
+.planning-strip .planning-board th,
+.planning-strip .planning-board td {
+  box-sizing: border-box;
+}
+
+.planning-strip .planning-board thead th {
+  width: var(--planning-col);
+}
+
+.planning-strip .planning-board .planning-person {
+  width: var(--planning-name);
+}
+
+/* Der Montag nennt im Kopf seine Kalenderwoche – vorne steht nicht immer ein Montag. */
+.planning-week-start {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Persönlicher Kalender im Streifen: die Tage als Spalten nebeneinander. */
+.planning-strip .planning-week-grid {
+  display: flex;
+  gap: 0;
+  width: calc(var(--planning-days) * var(--planning-col));
+}
+
+/* min-width: 0 – ein langes Wort darf eine Spalte nicht breiter machen (es bricht um). */
+.planning-strip .planning-day {
+  flex: 0 0 var(--planning-col);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  border-radius: 0;
+  border-left-width: 0;
+}
+
+.planning-strip .planning-day:first-child {
+  border-left-width: 1px;
+}
+
+/* Monat: Die Monate stehen untereinander in einem eigenen Scrollbereich (planning.js,
+   showMonths()), oben fest die Wochentage. So bleiben Leiste und Knöpfe darüber erreichbar,
+   egal wie weit man scrollt. */
+.planning-content > h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+/* position: relative – damit die Lage der Monate (offsetTop) vom Anfang des Bereichs aus zählt. */
+.planning-months {
+  position: relative;
+  height: calc(100dvh - 5rem);
+  min-height: 24rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.planning-month-weekdays {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+
+.planning-month-weekdays span {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.planning-month-name {
+  margin: 1rem 0.5rem 0.5rem;
+  font-size: 1.125rem;
+}
+
+/* Ein Monat als Raster Mo–So, die Linien dazwischen sind der Hintergrund des Rasters. */
+
+.planning-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+
+/* Felder vor dem Ersten: leer, im Hintergrund der Seite. */
+.planning-month-blank {
+  background: var(--page);
+}
+
+.planning-month-day {
+  position: relative;
+  min-width: 0;
+  min-height: 7rem;
+  padding: 0.25rem 0.35rem 0.35rem;
+  background: var(--card);
+}
+
+
+.planning-month-day.planning-holiday {
+  background: color-mix(in srgb, var(--holiday) 12%, var(--card));
+}
+
+.planning-month-day.planning-today {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Die Zahl des Tages – ein runder Knopf, heute in Akzentfarbe gefüllt. */
+.planning-month-date {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.15rem;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.planning-month-date:hover {
+  background: var(--page);
+}
+
+.planning-today .planning-month-date {
+  color: var(--card);
+  background: var(--accent);
+}
+
+.planning-month-day .planning-chip {
+  min-height: 1.5rem;
+  margin-bottom: 0.2rem;
+  font-size: 0.75rem;
+}
+
+.planning-month-day .planning-chip-title {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.planning-month-day .planning-holiday-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planning-month-more {
+  min-height: 1.5rem;
+  padding: 0 0.2rem;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.planning-months button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Handy: Für Namen ist kein Platz. Die Termine werden zu Farbstrichen, und der ganze Tag ist der
+   Knopf, der ihn öffnet (dort stehen dann Namen, Zeit und Ort). Bildschirmleser hören im Namen
+   des Knopfs, wie viele Termine der Tag hat. */
+@media (max-width: 40rem) {
+  .planning-month-day {
+    min-height: 3.75rem;
+    padding: 0.15rem;
+  }
+
+  .planning-month-weekdays span {
+    padding: 0.3rem 0.15rem;
+    text-align: center;
+  }
+
+  .planning-month-date {
+    display: flex;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin: 0 auto 0.15rem;
+    font-size: 0.875rem;
+  }
+
+  .planning-month-date::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  .planning-month-day .planning-chip {
+    min-height: 0;
+    height: 0.3rem;
+    margin: 0 0 0.15rem;
+    padding: 0;
+    background: var(--kind);
+    border: 0;
+    border-radius: 0.15rem;
+  }
+
+  .planning-month-day .planning-chip-title,
+  .planning-month-day .planning-holiday-name,
+  .planning-month-more {
+    display: none;
+  }
 }
 
 /* Der Dialog „Termin eintragen“. */
@@ -2603,4 +3138,76 @@ textarea {
 .table-stacked .planning-person {
   position: static;
   width: auto;
+}
+
+/* --- Erscheinungsbild (features/settings/sections/appearance.js) ---
+   Drei Optionen untereinander; der Hinweis steht klein unter dem Namen. */
+
+.appearance-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.appearance-choices legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+/* Der Radioknopf in Akzentfarbe und fest in der Breite (sonst drückt ihn ein langer Hinweis
+   auf dem Handy zusammen). */
+.appearance-choice input {
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.appearance-choice span {
+  display: flex;
+  flex-direction: column;
+}
+
+.appearance-choice .form-hint {
+  margin: 0;
+}
+
+/* --- Adressen als Link zu Google Maps (shared/maps.js) ---
+   Stecknadel und Adresse in Akzentfarbe (Akzent = „klickbar“), unterstrichen. Auf Touch-Geräten
+   etwas höher, damit man sie gut trifft. */
+
+.address-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+
+.address-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.address-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 0.2rem;
+}
+
+.address-pin {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: none) {
+  .address-link {
+    padding-block: 0.3rem;
+  }
 }

@@ -5,7 +5,7 @@ Projekt versteht, wie das Programm aufgebaut ist und was jede Datei tut. Es wäc
 Feature mit und beschreibt immer den **aktuellen** Stand des Arbeitszweigs – nicht Pläne und nicht
 den alten Code aus Block 1.
 
-> **Stand:** Feature F10 „Benutzerkonten und Rechte“ (Anmeldung im Grundgerüst) · zuletzt aktualisiert am 2026-11-26
+> **Stand:** Feature F10 „Benutzerkonten und Rechte“ (Anmeldung im Grundgerüst) · zuletzt aktualisiert am 2026-11-29
 
 Wer nur wissen will, *was* ein Feature können soll, liest den Steckbrief in `docs/features/`.
 Wer wissen will, *wie* der Code das umsetzt, liest hier – und für jedes fachliche Feature dessen
@@ -122,7 +122,7 @@ in `.gitignore`.
 
 | Datei | Wofür |
 | --- | --- |
-| `index.html` | Die einzige Seite – nur das Gerüst: Logo mit Schriftzug als Link zur Startseite, leere Reiterleiste `<nav class="tabs">` und leeres `<main>`. |
+| `index.html` | Die einzige Seite – nur das Gerüst: Logo mit Schriftzug als Link zur Startseite, leere Reiterleiste `<nav class="tabs">` und leeres `<main>`. Im `<head>` ein kleines Skript, das die gespeicherte Hell/Dunkel-Wahl und die kompakte Reiter-Leiste setzt, bevor die Seite gezeichnet wird. |
 | `app.js` | Prüft die Anmeldung, baut aus `reiter.js` je Reiter einen Link und einen Bereich (außer „Start“ – dorthin führt das Logo), schaltet die Reiter um und ruft beim ersten Öffnen `render()` des Reiters auf. Rechts in der Leiste: Glocke (Mitteilungen) und Foto mit Nachname als Konto-Menü. Lässt mehrzeilige Felder in älteren Browsern mitwachsen. |
 | `reiter.js` | Liste aller Reiter in der Reihenfolge der Leiste. |
 | `config.js` | Die einzige Stelle mit der Adresse der API. |
@@ -130,6 +130,10 @@ in `.gitignore`.
 | `shared/session.js` | Das angemeldete Konto: `loadAccount()`, `currentAccount()`, `can(recht)` – auch `can([recht1, recht2])`: eines genügt –, `logout()` (F10). |
 | `shared/login.js` | Anmeldeseite, „eigenes Passwort festlegen“ und das Formular `passwordForm()` (F10). |
 | `shared/dom.js` | Helfer für Formulare und Tabellen: `el()`, `field()`, `messageBox()`, `formatDateTime()`. |
+| `shared/maps.js` | `addressLink(adresse)`: eine Adresse als Link (mit Stecknadel) zur Route in Google Maps, öffnet ein neues Fenster bzw. auf dem Handy die Maps-App; `routeUrl(adresse)` nur die Adresse des Links. Startpunkt ist der aktuelle Standort. Die Adresse geht erst beim Klick an Google. |
+| `shared/tab-icons.js` | `tabIcon(id)`: das Piktogramm eines Reiters für die Leiste links (Linien, 24 × 24). Ein Reiter ohne eigenes bekommt einen Punkt; ein eigenes ist eine Zeile in `ICONS`. |
+| `shared/theme.js` | Erscheinungsbild: `themeChoice()` liefert `"auto"`, `"light"` oder `"dark"`, `setThemeChoice()` setzt es. Hell oder dunkel steht als `data-theme` auf `<html>` (bei „Automatisch“ fehlt es) und bleibt im Browser gespeichert (`localStorage`, Schlüssel `tt-theme`). |
+| `features/settings/sections/appearance.js` | Abschnitt „Erscheinungsbild“ in den Einstellungen: Automatisch (wie das Gerät), Hell oder Dunkel. Für alle Konten, gilt sofort und nur in diesem Browser. |
 | `shared/tables.js` | `watchTables()` (aufgerufen in `app.js`): Tabellen, die nicht in die Breite passen, werden eng gesetzt, verlieren verzichtbare Spalten (`data-priority`) und stehen erst als letzter Ausweg untereinander – keine Seite scrollt quer. |
 | `shared/sections.js` | `renderSections()`: baut in einem gemeinsamen Reiter die Auswahl der Abschnitte und zeigt immer einen davon – nur die, für die das Konto das Recht hat (Abschnitt 7). |
 | `features/start/start.js` | Reiter „Start“: das Dashboard mit Widgets (F12, Kapitel `handbuch/F12-dashboard.md`). |
@@ -451,12 +455,29 @@ wahlweise `permission`, `order`, `defaultOn`) beschreibt der Kommentar oben in `
 ### Kopfzeile und Textfelder
 
 - **Nie quer scrollen, aber kompakt bleiben:** Keine Seite darf seitlich scrollen müssen.
-  - Kopfzeile: Logo, Reiter, Glocke und Foto stehen in einer Linie. Unter 60rem Breite stehen
-    oben Logo, Glocke und Foto, darunter die Reiter in einer eigenen Zeile.
+  - Kopfzeile: Oben steht eine Leiste mit Logo links sowie Glocke und Foto rechts. Die Reiter
+    stehen untereinander in einer **Reiter-Leiste am linken Rand** (13rem breit, CSS-Variable
+    `--sidebar-width`). Ab 40rem Breite ist sie immer zu sehen; die Leiste oben bleibt beim
+    Scrollen stehen, und `<main>` steht mittig im Platz rechts daneben. Vor der Anmeldung gibt es
+    keine Reiter und damit auch keine Leiste. Jeder Reiter hat ein **Piktogramm** vor dem Namen
+    (`shared/tab-icons.js`). Der gewählte Reiter ist fett, hinterlegt und hat links einen Balken in
+    Akzentfarbe.
+  - **Leiste ein- und ausklappen (ab 40rem):** Der Knopf ☰ oben links schaltet die Reiter-Leiste
+    zwischen ausgeklappt (Piktogramm und Name, 13rem) und **kompakt** (nur Piktogramm, 4,25rem)
+    um. Kompakt ist der Name durchsichtig, bleibt aber für Bildschirmleser im Link (`.tab-label`).
+    Fährt man mit der Maus über die kompakte Leiste (oder springt mit dem Tabulator hinein),
+    **klappt sie vorübergehend auf** und legt sich mit Schatten über den Inhalt; der Inhalt bleibt
+    stehen. Das ist nur CSS (`:hover`, `:has(:focus-visible)`) mit kurzer Verzögerung, damit sie
+    beim Vorbeifahren nicht aufspringt. Die Piktogramme stehen in beiden Zuständen an derselben
+    Stelle. Die Wahl bleibt im Browser gespeichert
+    (`timbertalk.sidebar`); das Skript im `<head>` von `index.html` setzt die Klasse
+    `sidebar-compact` auf `<html>` schon vor dem ersten Zeichnen. Der Knopf heißt für
+    Bildschirmleser „Seitenleiste verkleinern“ bzw. „vergrößern“, mit `aria-expanded`.
   - **Handy (unter 40rem):** Die Mitteilungen der Glocke öffnen sich über die volle
     Bildschirmbreite unter der Leiste statt an der Glocke (sonst stünden sie links über den Rand).
-  - **Handy (unter 40rem):** Die Reiter stehen nicht oben, sondern in einem **Seitenmenü** von
-    links (`sideMenu()` in `app.js`). Der Knopf ☰ links in der Leiste öffnet und schließt es; ein
+  - **Handy (unter 40rem):** Die Reiter-Leiste ist versteckt und kommt als **Seitenmenü** von
+    links (`sideMenu()` in `app.js`), immer mit Piktogramm und Namen – auch wenn die Leiste am PC
+    kompakt eingestellt ist. Der Knopf ☰ links in der Leiste öffnet und schließt es; ein
     Klick auf einen Reiter öffnet ihn und schließt das Menü, ebenso ein Klick daneben oder Escape.
     Die Leiste (☰, Logo, Glocke, Foto) bleibt dabei sichtbar: Menü und Abdunklung beginnen an
     ihrer Unterkante. Das Symbol des Knopfs sind drei Holzlatten mit Maserung (`slatsIcon()` in
@@ -471,6 +492,8 @@ wahlweise `permission`, `order`, `defaultOn`) beschreibt der Kommentar oben in `
     sie am Kopf mit `data-priority="3"` (fällt zuerst weg) oder `"2"`; Spalten ohne Markierung
     bleiben immer –, (3) nur als letzter Ausweg untereinander (`table-stacked`, Spaltenname aus
     `data-label`). Ein Reiter muss sonst nichts tun – auch neue Tabellen sind von selbst dabei.
+    Ausnahme: Eine Tabelle mit `data-scroll="x"` ist absichtlich breiter und scrollt in ihrem
+    eigenen Bereich seitlich (die Plantafel im Kalender); `tables.js` lässt sie in Ruhe.
 - **Keine Silbentrennung:** Wörter werden nicht mit Bindestrich getrennt (kein `hyphens: auto`).
   Umbrochen wird zwischen Wörtern; nur ein Wort, das allein nicht in die Zeile passt, wird
   notfalls ohne Bindestrich geteilt.
@@ -491,10 +514,26 @@ wahlweise `permission`, `order`, `defaultOn`) beschreibt der Kommentar oben in `
 
 Alle Farben stehen als CSS-Variablen (`--text`, `--muted`, `--page`, `--card`, `--line`,
 `--accent`) oben in `style.css`. Der Rest der Datei benutzt nur diese Variablen, nie feste Werte.
+Ausnahme sind die Farben der Terminarten in der Plantafel (`--kind`, `--holiday`), die direkt bei
+der Plantafel stehen.
 
-- **Hell oder dunkel** richtet sich nach der Einstellung des Betriebssystems. Der Block
-  `@media (prefers-color-scheme: dark)` belegt die Variablen dafür neu. Einen eigenen Schalter in
-  TimberTalk gibt es bewusst nicht (Vorgabe aus dem Skill `apple-design`, `dark-mode.md`).
+- **Palette aus warmen Holztönen:** hell Birke (`--page` #f3ede3), Creme (`--card` #fffcf7),
+  Espresso (`--text` #2e241b) und Nussbaum als Akzent (`--accent` #9a4f26); dunkel Walnuss
+  (`--page` #16110d) mit Teak als Akzent (#e0a072). Die Terminarten benutzen dazu passende,
+  gedämpfte Töne (Schiefer, Moos, Pflaume, Ziegel).
+
+- **Hell oder dunkel** richtet sich in der Voreinstellung „Automatisch“ nach der Einstellung des
+  Geräts. Der Block `@media (prefers-color-scheme: dark)` belegt die Variablen dafür neu.
+- **Einstellungen → Erscheinungsbild:** Dort lässt sich statt „Automatisch“ fest „Hell“ oder
+  „Dunkel“ wählen (`shared/theme.js`, `appearance.js`). Das setzt `data-theme="light"` oder
+  `"dark"` auf `<html>` und speichert die Wahl im Browser (`localStorage`, `tt-theme`);
+  „Automatisch“ löscht den Eintrag wieder. Ein kleines Skript im `<head>` von `index.html` setzt
+  die Wahl vor dem ersten Zeichnen, damit nichts aufblitzt. Darum steht in `style.css` jede dunkle
+  Regel zweimal: `:root:not([data-theme="light"])` im Block für das dunkle Gerät und
+  `:root[data-theme="dark"]` für die feste Wahl. Wer eine dunkle Farbe ändert, ändert beide
+  Stellen. Der Skill `apple-design` rät von einer app-eigenen Wahl ab (`dark-mode.md`); deshalb
+  steht sie nicht in der Leiste, sondern in den Einstellungen, und „Automatisch“ ist die
+  Voreinstellung.
 - **Erhöhter Kontrast** (`@media (prefers-contrast: more)`) macht Grautöne und Rahmen kräftiger,
   für hell und dunkel getrennt.
 - Hinter jeder Textfarbe steht im Kommentar ihr Kontrast zum Hintergrund. Untergrenze ist 4,5:1.
@@ -597,7 +636,7 @@ damit parallele Pull Requests nicht dieselbe Tabelle ändern. Die Liste ist der 
 | Lifespan | Code, der beim Start und beim Beenden der App einmal läuft. |
 | Migration | Schrittweise Änderung bestehender Tabellen. Kommt mit F3. |
 | CI | Automatische Prüfung auf GitHub bei jedem Pull Request. |
-| Dunkelmodus | Dunkle Darstellung, die das Betriebssystem einschaltet. Die Seite folgt ihr über `prefers-color-scheme`. |
+| Dunkelmodus | Dunkle Darstellung. Die Seite folgt dem Gerät (`prefers-color-scheme`), außer man hat in Einstellungen → Erscheinungsbild fest „Hell“ oder „Dunkel“ gewählt (`data-theme`). |
 | Fixture | Eine Test-Hilfe aus `backend/conftest.py` (`engine`, `session`, `client`, `client_as`, `anonymous_client`). Ein Test bekommt sie, indem er ihren Namen als Parameter nennt. |
 | Anmeldung | Ein Konto meldet sich mit Name oder Personalnummer und Passwort an; der Browser hält danach einen Sitzungsschlüssel im Cookie (F10). |
 | Middleware | Code, der jede Anfrage auf dem Weg hinein und jede Antwort auf dem Weg hinaus sieht – z. B. `AuditMiddleware` (F11). |

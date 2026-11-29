@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Die einzige Seite von TimberTalk – nur das Gerüst: oben die Reiterleiste, darunter <main>.
+<!-- Die einzige Seite von TimberTalk – nur das Gerüst: oben die Leiste, links die Reiter, daneben <main>.
      Reiter und Bereiche trägt app.js aus der Liste in reiter.js ein. Was ein Reiter zeigt,
      steht in seiner eigenen Datei unter features/<id>/<id>.js. -->
 <html lang="de">
@@ -8,6 +8,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TimberTalk</title>
     <link rel="stylesheet" href="style.css" />
+    <!-- Gespeicherte Wahl sofort setzen, bevor die Seite gezeichnet wird – sonst blitzt kurz die
+         falsche Farbe oder Breite auf: Hell/Dunkel (Einstellungen, shared/theme.js) und die
+         kompakte Reiter-Leiste (Knopf oben links, sideMenu() in app.js). -->
+    <script>
+      try {
+        const theme = localStorage.getItem("tt-theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+        if (localStorage.getItem("timbertalk.sidebar") === "compact") {
+          document.documentElement.classList.add("sidebar-compact");
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <header class="topbar">
