@@ -134,7 +134,8 @@ in `.gitignore`.
 | `shared/sections.js` | `renderSections()`: baut in einem gemeinsamen Reiter die Auswahl der Abschnitte und zeigt immer einen davon – nur die, für die das Konto das Recht hat (Abschnitt 7). |
 | `features/start/start.js` | Reiter „Start“: das Dashboard mit Widgets (F12, Kapitel `handbuch/F12-dashboard.md`). |
 | `features/planning/planning.js` | Reiter „Kalender“: Plantafel und persönlicher Kalender (F8, Kapitel `handbuch/F08-planning.md`). |
-| `features/projects/projects.js` | Reiter „Projekte“, noch leer. |
+| `features/projects/projects.js` | Reiter „Projekte“ (F3, Kapitel `handbuch/F03-projects.md`). |
+| `features/projects/customer-projects.js` | Die Projekte eines Kunden als Liste, auch für andere Reiter (F3). |
 | `features/customers/customers.js` | Reiter „Kunden“, noch leer. |
 | `features/bookings/bookings.js` | Reiter „Buchungen“: zeigt seine Abschnitte als Reiter über dem Inhalt. |
 | `features/bookings/sections.js` | Liste der Abschnitte im Reiter „Buchungen“. |
@@ -352,7 +353,7 @@ ihres Features bauen, ohne die Dateien der anderen anzufassen.
 | --- | --- | --- | --- |
 | Start = Dashboard (über das Logo oben links, kein eigener Reiter) | `/#start` (auch `/`) | `features/start/start.js` | Überschrift „Übersicht“, darunter „TimberTalk läuft“ und der Status von Backend und Datenbank |
 | Kalender | `/#planning` | `features/planning/planning.js` | Plantafel der Woche und persönlicher Kalender (F8) |
-| Projekte | `/#projects` | `features/projects/projects.js` | noch leer – ein Satz sagt, was hier hinkommt |
+| Projekte | `/#projects` | `features/projects/projects.js` | Projekte suchen, anlegen, ändern und je Kunde ansehen (F3) |
 | Kunden | `/#customers` | `features/customers/customers.js` | noch leer – ein Satz sagt, was hier hinkommt |
 | Buchungen | `/#bookings` | `features/bookings/bookings.js` | Abschnitte als Reiter über dem Inhalt; noch keiner – ein Satz sagt, was hier hinkommt |
 | Einstellungen | `/#settings` | `features/settings/settings.js` | Abschnitte in einer Seitenleiste; noch keiner – ein Satz sagt, was hier hinkommt |

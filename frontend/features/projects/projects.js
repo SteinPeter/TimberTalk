@@ -2,106 +2,24 @@
 // Status setzen, archivieren und je Kunde anzeigen.
 // Alle Daten aus der API kommen ausschließlich über textContent in die Seite, nie über innerHTML.
 
-import { API_BASE } from "../../config.js";
-import { getJson } from "../../shared/api.js";
+import { getJson, sendJson } from "../../shared/api.js";
+import { el, field, messageBox } from "../../shared/dom.js";
+import { can } from "../../shared/session.js";
+import {
+  customerProjectList,
+  formatRange,
+  projectTitle,
+  STATUS_LABEL,
+  STATUS_OPTIONS,
+} from "./customer-projects.js";
 
 export const id = "projects";
 export const title = "Projekte";
 
-const STATUS_OPTIONS = [
-  { value: "angefragt", label: "Angefragt" },
-  { value: "geplant", label: "Geplant" },
-  { value: "in_arbeit", label: "In Arbeit" },
-  { value: "abgeschlossen", label: "Abgeschlossen" },
-  { value: "abgerechnet", label: "Abgerechnet" },
-];
-
-const STATUS_LABEL = Object.fromEntries(STATUS_OPTIONS.map((item) => [item.value, item.label]));
-
 // Dieselbe Obergrenze wie MAX_DURATION_DAYS in service.py.
 const MAX_DURATION_DAYS = 3650;
 
-// --- Kleine DOM- und API-Helfer ------------------------------------------------
-
-function ensureStylesheet() {
-  if (document.getElementById("projects-stylesheet")) {
-    return;
-  }
-  const link = document.createElement("link");
-  link.id = "projects-stylesheet";
-  link.rel = "stylesheet";
-  link.href = "./features/projects/projects.css";
-  document.head.append(link);
-}
-
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key === "class") {
-      node.className = value;
-    } else if (key.startsWith("on")) {
-      node.addEventListener(key.slice(2), value);
-    } else if (["value", "disabled", "checked", "hidden", "textContent"].includes(key)) {
-      node[key] = value;
-    } else if (value !== undefined && value !== null) {
-      node.setAttribute(key, String(value));
-    }
-  }
-  node.append(...children);
-  return node;
-}
-
-function field(labelText, input, hint) {
-  const label = el("label", { class: "projects-field" }, el("span", {}, labelText), input);
-  if (hint) {
-    label.append(el("small", { class: "projects-hint" }, hint));
-  }
-  return label;
-}
-
-async function sendJson(method, path, body) {
-  const options = { method };
-  if (body !== undefined) {
-    options.headers = { "Content-Type": "application/json" };
-    options.body = JSON.stringify(body);
-  }
-  const response = await fetch(`${API_BASE}${path}`, options);
-  if (!response.ok) {
-    let message = `Antwort ${response.status}`;
-    try {
-      const data = await response.json();
-      if (typeof data.detail === "string") {
-        message = data.detail;
-      } else if (Array.isArray(data.detail)) {
-        message = "Bitte die Eingaben prüfen.";
-      }
-    } catch {
-      // Keine lesbare Fehlermeldung: es bleibt beim Statuscode.
-    }
-    throw new Error(message);
-  }
-  return response.status === 204 ? null : response.json();
-}
-
-function formatDate(iso) {
-  return iso ? iso.split("-").reverse().join(".") : "";
-}
-
-function formatRange(project) {
-  if (project.start_date && project.end_date) {
-    return `${formatDate(project.start_date)} – ${formatDate(project.end_date)}`;
-  }
-  if (project.start_date) {
-    return `ab ${formatDate(project.start_date)}`;
-  }
-  if (project.end_date) {
-    return `bis ${formatDate(project.end_date)}`;
-  }
-  if (project.duration_days) {
-    return `${project.duration_days} ${project.duration_days === 1 ? "Tag" : "Tage"}`;
-  }
-  return "–";
-}
+// --- Kleine Helfer ----------------------------------------------------------------
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -116,24 +34,6 @@ function daysBetween(startIso, endIso) {
   return (Date.parse(`${endIso}T00:00:00Z`) - Date.parse(`${startIso}T00:00:00Z`)) / DAY_IN_MS;
 }
 
-// fetch() meldet einen nicht erreichbaren Server als TypeError mit englischem Text.
-function errorText(error) {
-  return error instanceof TypeError ? "Der Server ist nicht erreichbar." : error.message;
-}
-
-function makeMessageBox() {
-  const box = el("p", { class: "projects-message", role: "status", hidden: true });
-  box.show = (text, isError = false) => {
-    box.textContent = isError ? `Das hat nicht geklappt: ${text}` : text;
-    box.dataset.kind = isError ? "error" : "ok";
-    box.hidden = false;
-  };
-  box.clear = () => {
-    box.hidden = true;
-  };
-  return box;
-}
-
 function makeFact(label, value) {
   return el("div", { class: "projects-fact" }, el("dt", {}, label), el("dd", {}, value));
 }
@@ -141,8 +41,8 @@ function makeFact(label, value) {
 // --- Reiter aufbauen -----------------------------------------------------------
 
 export function render(panel) {
-  ensureStylesheet();
-
+  // Ohne dieses Recht zeigt der Reiter die Projekte nur an; die Prüfung macht das Backend.
+  const mayManage = can("projects.manage");
   let customerSource = "fallback";
   let customers = [];
   let projects = [];
@@ -156,11 +56,16 @@ export function render(panel) {
   let listRequest = 0;
   let overviewRequest = 0;
 
-  const message = makeMessageBox();
-  const formMessage = makeMessageBox();
+  const message = messageBox();
+  message.classList.add("projects-message");
+  const formMessage = messageBox();
 
   // --- Kopfleiste ---
-  const newButton = el("button", { type: "button", class: "projects-button" }, "Neues Projekt");
+  const newButton = el(
+    "button",
+    { type: "button", class: "button", hidden: !mayManage },
+    "Neues Projekt",
+  );
   const header = el("div", { class: "projects-header" }, el("h1", {}, "Projekte"), newButton);
 
   // --- Formular zum Anlegen und Bearbeiten ---
@@ -191,7 +96,7 @@ export function render(panel) {
   const customerSelectWrap = field("Kunde (Pflichtfeld)", customerSelect);
   const customerFallbackWrap = el(
     "div",
-    { class: "projects-grid" },
+    { class: "form-row" },
     field(
       "Kundennummer (Pflichtfeld)",
       customerIdInput,
@@ -237,43 +142,39 @@ export function render(panel) {
   const notesInput = el("textarea", {
     id: "projects-notes",
     name: "notes",
-    placeholder: "Kurze Hinweise zur Baustelle oder zum Ablauf",
+    placeholder: "Hinweise zur Baustelle",
   });
 
   const saveButton = el(
     "button",
-    { type: "submit", class: "projects-button", disabled: true },
+    { type: "submit", class: "button", disabled: true },
     "Projekt anlegen",
   );
-  const cancelButton = el(
-    "button",
-    { type: "button", class: "projects-button-quiet" },
-    "Abbrechen",
-  );
+  const cancelButton = el("button", { type: "button", class: "button-quiet" }, "Abbrechen");
 
   const form = el(
     "form",
-    { class: "projects-form", hidden: true, novalidate: "" },
+    { class: "form projects-form", hidden: true, novalidate: "" },
     formTitle,
     customerDatalist,
     customerSelectWrap,
     customerFallbackWrap,
     el(
       "div",
-      { class: "projects-grid projects-grid-spaced" },
+      { class: "form-row" },
       field("Projektname (Pflichtfeld)", nameInput),
       field("Baustelle / Ort", siteInput),
       field("Status", statusSelect),
     ),
     el(
       "div",
-      { class: "projects-grid projects-grid-spaced" },
+      { class: "form-row" },
       field("Geplanter Start", startInput),
       field("Dauer in Tagen", durationInput, "Beginn, Dauer und Ende passen sich an."),
       field("Geplantes Ende", endInput),
     ),
-    el("div", { class: "projects-grid-spaced" }, field("Notiz", notesInput)),
-    el("div", { class: "projects-actions" }, saveButton, cancelButton),
+    field("Notiz", notesInput),
+    el("div", { class: "form-actions" }, saveButton, cancelButton),
     formMessage,
   );
 
@@ -282,7 +183,7 @@ export function render(panel) {
     id: "projects-search",
     name: "search",
     type: "search",
-    placeholder: "Nach Projekt, Kunde oder Baustelle suchen",
+    placeholder: "Name, Kunde oder Ort",
     autocomplete: "off",
   });
   const statusFilter = el(
@@ -299,7 +200,7 @@ export function render(panel) {
 
   const toolbar = el(
     "div",
-    { class: "projects-toolbar" },
+    { class: "form-row projects-toolbar" },
     field("Suchen", searchInput),
     field("Status", statusFilter),
     field("Kunde", customerFilter),
@@ -335,7 +236,7 @@ export function render(panel) {
       listViewBtn,
       customerViewBtn,
     ),
-    el("label", { class: "projects-checkbox" }, archivedToggle, "Archivierte anzeigen"),
+    el("label", { class: "form-check" }, archivedToggle, "Archivierte anzeigen"),
   );
 
   // --- Ausgabebereiche ---
@@ -346,12 +247,21 @@ export function render(panel) {
       "aria-labelledby": `projects-tab-${name}`,
     });
   const listArea = makeViewPanel("list");
+  listArea.append(el("p", { class: "form-hint", role: "status" }, "Projekte werden geladen …"));
+  let loaded = false; // ist die Liste schon einmal angekommen?
   const customerArea = makeViewPanel("customers");
+
+  const readOnlyHint = el(
+    "p",
+    { class: "form-hint projects-readonly", hidden: mayManage },
+    "Anlegen und ändern darf, wer das Recht „Projekte anlegen, ändern und archivieren“ hat.",
+  );
 
   const root = el(
     "div",
     { class: "projects-root" },
     header,
+    readOnlyHint,
     message,
     form,
     toolbar,
@@ -501,28 +411,39 @@ export function render(panel) {
   }
 
   function closeForm() {
+    const editedId = editingProject?.id;
     form.hidden = true;
     editingProject = null;
     formMessage.clear();
-    newButton.focus();
+    focusEditButton(editedId);
+  }
+
+  // Nach dem Formular zurück zum „Bearbeiten“-Knopf des Projekts, beim Anlegen (oder wenn das
+  // Projekt nicht mehr zu sehen ist) zu „Neues Projekt“.
+  function focusEditButton(projectId) {
+    const area = viewMode === "list" ? listArea : customerArea;
+    (area.querySelector(`[data-edit="${projectId}"]`) ?? newButton).focus();
   }
 
   function renderProjectList() {
     if (projects.length === 0) {
-      let text = "Noch keine Projekte angelegt. Mit „Neues Projekt“ legen Sie den ersten an.";
+      let text = mayManage
+        ? "Noch keine Projekte angelegt. Mit „Neues Projekt“ legen Sie den ersten an."
+        : "Noch keine Projekte angelegt.";
       if (searchInput.value.trim() || statusFilter.value || customerFilter.value) {
         text = "Zu Ihrer Suche wurden keine Projekte gefunden.";
       } else if (!archivedToggle.checked) {
-        text =
-          "Keine aktiven Projekte. Mit „Neues Projekt“ legen Sie eines an; " +
-          "archivierte sehen Sie über „Archivierte anzeigen“.";
+        text = mayManage
+          ? "Keine aktiven Projekte. Mit „Neues Projekt“ legen Sie eines an; " +
+            "archivierte sehen Sie über „Archivierte anzeigen“."
+          : "Keine aktiven Projekte. Archivierte sehen Sie über „Archivierte anzeigen“.";
       }
       listArea.replaceChildren(el("p", { class: "empty" }, text));
       return;
     }
 
     const list = el("ul", { class: "projects-list" });
-    for (const project of projects) {
+    for (const [index, project] of projects.entries()) {
       const statusChoice = el(
         "select",
         {
@@ -534,6 +455,7 @@ export function render(panel) {
             message.clear();
             try {
               await sendJson("PATCH", `/api/projects/${project.id}/status`, {
+                version: project.version,
                 status: event.target.value,
               });
               message.show(
@@ -543,8 +465,11 @@ export function render(panel) {
               // Die Liste ist neu aufgebaut: Wer mit der Tastatur arbeitet, bleibt am Feld.
               document.getElementById(`projects-status-${project.id}`)?.focus();
             } catch (error) {
-              message.show(errorText(error), true);
+              // Neu laden holt den aktuellen Stand samt Version, danach kommt die Meldung.
               event.target.value = project.status;
+              await reloadAll();
+              message.show(error.message, true);
+              document.getElementById(`projects-status-${project.id}`)?.focus();
             }
           },
         },
@@ -556,8 +481,9 @@ export function render(panel) {
         "button",
         {
           type: "button",
-          class: "projects-button-quiet",
+          class: "button-quiet",
           "aria-label": `Bearbeiten: ${project.name}`,
+          "data-edit": project.id,
           onclick: () => openForm(project),
         },
         "Bearbeiten",
@@ -566,13 +492,15 @@ export function render(panel) {
         "button",
         {
           type: "button",
-          class: "projects-button-quiet",
+          id: `projects-archive-${project.id}`,
+          class: "button-quiet",
           "aria-label": `${project.archived ? "Wiederherstellen" : "Archivieren"}: ${project.name}`,
           onclick: async () => {
             message.clear();
             const nextArchived = !project.archived;
             try {
               await sendJson("POST", `/api/projects/${project.id}/archive`, {
+                version: project.version,
                 archived: nextArchived,
               });
               message.show(
@@ -582,21 +510,14 @@ export function render(panel) {
               );
               await reloadAll();
             } catch (error) {
-              message.show(errorText(error), true);
+              await reloadAll();
+              message.show(error.message, true);
             }
+            focusArchiveButton(project.id, index);
           },
         },
         project.archived ? "Wiederherstellen" : "Archivieren",
       );
-
-      const titleWrap = el(
-        "div",
-        { class: "projects-title-wrap" },
-        el("span", { class: "projects-name" }, project.name),
-      );
-      if (project.archived) {
-        titleWrap.append(el("span", { class: "projects-badge" }, "Archiviert"));
-      }
 
       const facts = el(
         "dl",
@@ -609,17 +530,37 @@ export function render(panel) {
       const item = el(
         "li",
         { class: "projects-item" },
-        el("div", { class: "projects-item-head" }, titleWrap, statusChoice),
+        el(
+          "div",
+          { class: "projects-item-head" },
+          projectTitle(project),
+          mayManage
+            ? statusChoice
+            : el("span", { class: "projects-badge" }, STATUS_LABEL[project.status] ?? project.status),
+        ),
         facts,
       );
       if (project.notes) {
         item.append(el("p", { class: "projects-meta" }, project.notes));
       }
-      item.append(el("div", { class: "projects-row-actions" }, editBtn, archiveBtn));
+      if (mayManage) {
+        item.append(el("div", { class: "projects-row-actions" }, editBtn, archiveBtn));
+      }
       list.append(item);
     }
 
     listArea.replaceChildren(list);
+  }
+
+  // Die Liste ist neu aufgebaut: Der Fokus geht an denselben Knopf zurück. Ist das Projekt aus
+  // der Liste verschwunden, an den Knopf an seiner Stelle, sonst an „Archivierte anzeigen“.
+  function focusArchiveButton(projectId, index) {
+    const buttons = listArea.querySelectorAll("[id^='projects-archive-']");
+    const target =
+      document.getElementById(`projects-archive-${projectId}`) ??
+      buttons[Math.min(index, buttons.length - 1)] ??
+      archivedToggle;
+    target.focus();
   }
 
   function renderCustomerGroups() {
@@ -637,51 +578,28 @@ export function render(panel) {
           "article",
           { class: "projects-group-card" },
           heading,
-          el("p", { class: "projects-hint" }, "Noch keine Projekte bei diesem Kunden."),
+          el("p", { class: "form-hint" }, "Noch keine Projekte bei diesem Kunden."),
         );
       }
 
-      const items = el(
-        "ul",
-        { class: "projects-group-items" },
-        ...group.projects.map((project) => {
-          const titleWrap = el(
-            "div",
-            { class: "projects-title-wrap" },
-            el("span", { class: "projects-name" }, project.name),
-          );
-          if (project.archived) {
-            titleWrap.append(el("span", { class: "projects-badge" }, "Archiviert"));
-          }
-          const left = el(
-            "div",
-            {},
-            titleWrap,
-            el(
-              "span",
-              { class: "projects-meta" },
-              `${project.baustelle || "Ohne Baustelle"} · ${formatRange(project)}`,
-            ),
-          );
-          const right = el(
-            "div",
-            { class: "projects-row-actions" },
-            el("span", { class: "projects-badge" }, STATUS_LABEL[project.status] ?? project.status),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "projects-button-quiet",
-                "aria-label": `Bearbeiten: ${project.name}`,
-                onclick: () => openForm(project),
-              },
-              "Bearbeiten",
-            ),
-          );
-          return el("li", {}, left, right);
-        }),
+      const editButton = (project) =>
+        el(
+          "button",
+          {
+            type: "button",
+            class: "button-quiet",
+            "aria-label": `Bearbeiten: ${project.name}`,
+            "data-edit": project.id,
+            onclick: () => openForm(project),
+          },
+          "Bearbeiten",
+        );
+      return el(
+        "article",
+        { class: "projects-group-card" },
+        heading,
+        customerProjectList(group.projects, mayManage ? editButton : null),
       );
-      return el("article", { class: "projects-group-card" }, heading, items);
     });
 
     customerArea.replaceChildren(el("div", { class: "projects-group-list" }, ...cards));
@@ -757,7 +675,7 @@ export function render(panel) {
       clearLoadError();
       renderProjectList();
     } catch (error) {
-      message.show(errorText(error), true);
+      message.show(error.message, true);
     }
   }
 
@@ -782,11 +700,15 @@ export function render(panel) {
       }
       clearLoadError();
       syncCustomerInputs();
+      loaded = true;
       renderProjectList();
       renderCustomerGroups();
       updateSaveButton();
     } catch (error) {
-      message.show(errorText(error), true);
+      if (!loaded) {
+        listArea.replaceChildren(); // den Hinweis „werden geladen“ wegnehmen
+      }
+      message.show(error.message, true);
     }
   }
 
@@ -881,13 +803,36 @@ export function render(panel) {
     updateSaveButton();
     try {
       const saved = editing
-        ? await sendJson("PATCH", `/api/projects/${editing.id}`, payload)
+        ? await sendJson("PATCH", `/api/projects/${editing.id}`, {
+            version: editing.version,
+            ...payload,
+          })
         : await sendJson("POST", "/api/projects", payload);
       closeForm();
       message.show(`Projekt „${saved.name}“ wurde ${editing ? "gespeichert" : "angelegt"}.`);
       await reloadAll();
+      if (editing) {
+        focusEditButton(editing.id);
+      }
     } catch (error) {
-      formMessage.show(errorText(error), true);
+      // Die Eingaben bleiben im Formular stehen; die Liste darunter zeigt den neuen Stand.
+      await reloadAll();
+      // Hat jemand anderes gespeichert, gilt im Formular noch die alte Version: Erneutes
+      // Speichern würde wieder abgelehnt. Dann sagt die Meldung, wie es weitergeht.
+      // Gefragt wird das Projekt selbst: In der gefilterten Liste kann es inzwischen fehlen.
+      const current = editing && (await getJson(`/api/projects/${editing.id}`).catch(() => null));
+      const outdated = current && current.version !== editing.version;
+      formMessage.show(
+        outdated
+          ? `${error.message} Dazu beim Projekt noch einmal „Bearbeiten“ wählen – ` +
+              "dann zeigt das Formular den neuen Stand." +
+              (projects.some((p) => p.id === editing.id)
+                ? ""
+                : " Das Projekt steht gerade nicht in der Liste: Suche, Filter und " +
+                  "„Archivierte anzeigen“ prüfen.")
+          : error.message,
+        true,
+      );
     } finally {
       saving = false;
       updateSaveButton();

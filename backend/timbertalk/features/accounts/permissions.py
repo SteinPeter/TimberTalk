@@ -34,6 +34,7 @@ PERMISSIONS: dict[str, str] = {
     "finance.edit": "Preise, Stundensätze und Firmendaten ändern",
     "materials.edit": "Materialstamm pflegen",
     "bookings.create": "Material und Fahrten buchen",
+    "projects.manage": "Projekte anlegen, ändern und archivieren",  # F3
     "calendar.view_all": "Kalender aller Mitarbeitenden sehen",  # F8; ohne: nur den eigenen
     "calendar.dispatch": "Termine für alle planen und ändern",  # F8
     "calendar.request_absence": "Urlaub beantragen",  # F8
@@ -62,6 +63,7 @@ AREAS: list[tuple[str, list[str]]] = [
         ],
     ),
     ("Stunden", ["hours.book_own", "hours.view_all", "hours.manage"]),
+    ("Projekte", ["projects.manage"]),
     (
         "Material, Fahrten und Preise",
         ["bookings.create", "materials.edit", "finance.view", "finance.edit"],
@@ -81,6 +83,7 @@ DEFAULTS: dict[str, set[str]] = {
         "finance.view",
         "materials.edit",
         "bookings.create",
+        "projects.manage",
         "calendar.view_all",
         "calendar.dispatch",
         "calendar.request_absence",
@@ -92,6 +95,7 @@ DEFAULTS: dict[str, set[str]] = {
         "finance.edit",
         "materials.edit",
         "bookings.create",
+        "projects.manage",
         "calendar.view_all",
         "calendar.dispatch",
         "calendar.request_absence",

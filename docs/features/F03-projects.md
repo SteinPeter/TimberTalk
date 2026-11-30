@@ -13,8 +13,11 @@ Status an – ohne Kunde lässt sich ein Projekt nicht speichern. Er sucht und f
 Kunde, Baustelle, Status oder Archiv, ändert Angaben oder den Status direkt in der Liste,
 archiviert abgeschlossene Aufträge und kann alle Projekte gruppiert nach Kunde ansehen. Beginn,
 Dauer und Ende passen sich beim Ausfüllen gegenseitig an; ein widersprüchlicher Zeitraum wird
-nicht gespeichert. Die KI kann dieselben Aktionen über fünf Werkzeuge ausführen; schreibende Werkzeuge legen zuerst einen
-Entwurf zur Bestätigung an.
+nicht gespeichert. Anlegen, ändern und archivieren darf nur, wer das Recht dafür hat (Admin,
+Chef, Meister, Verwaltung); Gesellen und Azubis sehen die Projekte. Hat inzwischen jemand anderes
+dasselbe Projekt geändert, sagt das Programm Bescheid, statt die Änderung still zu überschreiben.
+Die KI kann dieselben Aktionen über fünf Werkzeuge ausführen; schreibende Werkzeuge legen zuerst
+einen Entwurf zur Bestätigung an.
 
 ## Abnahme
 
@@ -36,16 +39,30 @@ Im Meeting wird genau das vorgeführt:
 5. **Zentrale Datenbank (LS-03):** Alle Projekte liegen in derselben lokalen SQLite-Datenbank.
    Ein Eintrag von einem anderen Gerät erscheint, sobald man auf den Reiter „Projekte“ oder in das
    Browser-Fenster zurückkehrt – ohne die Seite neu zu laden.
-6. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
+6. **Rechte (F10):** Ohne das Recht `projects.manage` zeigt der Reiter keine Knöpfe zum Ändern,
+   und die API lehnt Anlegen, Ändern, Statuswechsel und Archivieren mit 403 ab.
+7. **Kein stilles Überschreiben:** Zwei Browser öffnen dasselbe Projekt und speichern
+   nacheinander – die zweite Änderung wird mit einer verständlichen Meldung abgelehnt (409).
+8. **Kunden:** Für einen archivierten Kunden lässt sich kein neues Projekt anlegen und kein
+   vorhandenes zu ihm verschieben. Ohne F2 wird abgelehnt, wenn zu einer bekannten Kundennummer
+   ein anderer Name angegeben wird.
+9. **Protokoll (F11):** Jede Änderung steht mit lesbarem Namen im Änderungsprotokoll.
+10. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## Nicht dabei
 
 - **Kunden anlegen oder pflegen:** Gehört zu F2 (`customers`). Sobald `customers/service.py`
   `get_customer()` und `list_customers()` bereitstellt, nutzt F3 diese automatisch und prüft jede
   Kundennummer gegen F2. Bis dahin ist eine gültige Kundennummer (ab 1) Pflicht.
+- **Löschschutz für Kunden mit Projekten:** Löscht F2 einen archivierten Kunden endgültig,
+  behalten seine Projekte die Nummer. Wer das verhindert, ist mit F2 abzustimmen.
 - **Kundenreiter selbst ändern:** Der Ordner `frontend/features/customers/` gehört zu F2. Für
-  „Kundenliste zeigt die Projekte“ stellt F3 die Service-Funktion `list_projects_for_customer()`
-  (und `list_customer_projects()`) bereit sowie die Ansicht „Nach Kunde“ im Reiter „Projekte“.
+  „Kundenliste zeigt die Projekte“ stellt F3 den Baustein `renderCustomerProjects()` in
+  `customer-projects.js`, die Service-Funktionen `list_projects_for_customer()` und
+  `list_customer_projects()` sowie die Ansicht „Nach Kunde“ im Reiter „Projekte“ bereit.
+- **Projektnummern in anderen Features prüfen:** Buchungen (F4, F5) und Termine (F8) speichern
+  weiterhin nur die Nummer; das ändern die Features selbst.
+- **Dashboard-Widget für Projekte:** Der Steckbrief F12 erwartet es von F3; es ist noch offen.
 - **Gemeinsamer Werkzeugkatalog (`@werkzeug`) und Bestätigungskarte:** Kommen mit AP-0.5 / F7
   (`drafts`). Bis dahin hat F3 einen eigenen kleinen Katalog `TOOLS` nach S-09 und eine eigene
   Entwurfstabelle `projects_draft` mit `confirm_draft()` und `reject_draft()`.
@@ -53,9 +70,9 @@ Im Meeting wird genau das vorgeführt:
   F3“ an. Im Arbeitspaket AP-1.5 stehen sie nicht, und sie bräuchten eine neue Bibliothek und
   Änderungen an gemeinsamen Dateien (`pyproject.toml`, `db.py`). Das entscheiden die Leads; F3
   legt nur neue Tabellen an, dafür reicht `create_all`.
-- **Teile von S-09 und S-10, die in den Kern gehören:** `list_tools()`, die Angaben `quelle` und
-  `originaltext` bei `call_tool()`, das Änderungsprotokoll und der Fehler „veraltet“ beim
-  Bestätigen kommen mit AP-0.5 / F7.
+- **Teile von S-09 und S-10, die in den Kern gehören:** `list_tools()` sowie die Angaben `quelle`
+  und `originaltext` bei `call_tool()` kommen mit AP-0.5 / F7. Dass ein veralteter Entwurf beim
+  Bestätigen abgelehnt wird, prüft F3 schon selbst (`OutdatedProjectError`).
 - **Projektkosten und Gantt-Planung:** Kosten kommen aus F4/F5, die Gantt-Ansicht aus F12. F3
   speichert dafür bereits `start_date`, `duration_days` und `end_date`.
 
@@ -66,13 +83,16 @@ Im Meeting wird genau das vorgeführt:
 - **Übergangs-Kopplung an F2 (`customers/service.py`):** F3 liest Kunden ausschließlich über
   `customers/service.py` (nie aus fremden Tabellen). Solange F2 noch leer ist, greift ein kleiner
   Übergangsweg, der automatisch verschwindet, sobald F2 `get_customer()` anbietet.
-- **Eigene CSS-Datei im Feature-Ordner:** `frontend/features/projects/projects.css` nutzt nur die
-  Farbvariablen aus `style.css`, ohne die gemeinsame Datei `style.css` zu ändern.
+- **Versionsnummer gegen stilles Überschreiben:** Jedes Projekt zählt seine Änderungen
+  (`version`). Wer ändert, schickt die Version mit, die er gesehen hat; passt sie nicht mehr,
+  antwortet die API mit 409 („inzwischen geändert“).
+- **Baustein für andere Reiter:** `renderCustomerProjects(container, customerId)` zeigt die
+  Projekte eines Kunden, ohne dass ein anderes Feature die Projektlogik kopiert.
 
 ## Reiter
 
-`frontend/features/projects/projects.js` (bestehender Reiter `#projects` – keine Änderung an
-`frontend/reiter.js` oder `frontend/style.css`).
+`frontend/features/projects/projects.js` (bestehender Reiter `#projects`, keine Änderung an
+`frontend/reiter.js`). Das Aussehen steht in `frontend/style.css` (Klassen `projects-…`).
 
 ## Pate
 

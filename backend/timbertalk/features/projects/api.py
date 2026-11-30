@@ -1,8 +1,13 @@
 # Die Endpunkte des Features „Projekte“ (F3) unter /api/projects.
 # Ein Endpunkt nimmt die Anfrage an, ruft eine Funktion aus service.py auf und gibt das Ergebnis
 # zurück – sonst nichts. Die Sitzung kommt aus Depends(get_session).
-# Meldet der Service einen Fehler (LookupError → 404, ValueError → 422), wird daraus eine Antwort
-# mit deutschem Text. Das Objekt `router` muss bleiben: load_features() hängt es an die App.
+# Meldet der Service einen Fehler (LookupError → 404, veraltete Version → 409, sonstiger
+# ValueError → 422), wird daraus eine Antwort mit deutschem Text.
+#
+# Rechte (F10): Angemeldet sein muss man für alles, lesen darf dann jedes Konto. Anlegen, ändern,
+# Status setzen und archivieren braucht „projects.manage“.
+# `summary` an den ändernden Endpunkten ist der Name im Änderungsprotokoll (F11).
+# Das Objekt `router` muss bleiben: load_features() hängt es an die App.
 
 # ruff meldet B008 bei `Depends(...)` im Parameter; FastAPI und CLAUDE.md verlangen genau das.
 # ruff: noqa: B008
@@ -13,6 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session
 
 from timbertalk.db import get_session
+from timbertalk.features.accounts.deps import require
+from timbertalk.features.accounts.models import Account
 from timbertalk.features.projects import service
 from timbertalk.features.projects.models import (
     CustomerLookupResponse,
@@ -33,6 +40,8 @@ def _run(function: Callable, *args, **kwargs):
         return function(*args, **kwargs)
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+    except service.OutdatedProjectError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -55,9 +64,10 @@ def list_projects(
     )
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, summary="Projekt anlegen")
 def create_project(
     data: ProjectCreate,
+    _: Account = Depends(require("projects.manage")),
     session: Session = Depends(get_session),
 ) -> ProjectInfo:
     return _run(
@@ -99,29 +109,39 @@ def get_project(
     return project
 
 
-@router.patch("/{project_id}")
+@router.patch("/{project_id}", summary="Projekt ändern")
 def update_project(
     project_id: int,
     data: ProjectUpdate,
+    _: Account = Depends(require("projects.manage")),
     session: Session = Depends(get_session),
 ) -> ProjectInfo:
     fields = data.model_dump(exclude_unset=True)
-    return _run(service.update_project, session, project_id, fields)
+    version = fields.pop("version")
+    return _run(service.update_project, session, project_id, fields, version)
 
 
-@router.patch("/{project_id}/status")
+@router.patch("/{project_id}/status", summary="Projektstatus setzen")
 def set_project_status(
     project_id: int,
     data: ProjectStatusIn,
+    _: Account = Depends(require("projects.manage")),
     session: Session = Depends(get_session),
 ) -> ProjectInfo:
-    return _run(service.set_project_status, session, project_id, data.status)
+    return _run(service.set_project_status, session, project_id, data.status, data.version)
 
 
-@router.post("/{project_id}/archive")
+@router.post("/{project_id}/archive", summary="Projekt archivieren oder wiederherstellen")
 def archive_project(
     project_id: int,
     data: ProjectArchiveIn,
+    _: Account = Depends(require("projects.manage")),
     session: Session = Depends(get_session),
 ) -> ProjectInfo:
-    return _run(service.archive_project, session, project_id, archived=data.archived)
+    return _run(
+        service.archive_project,
+        session,
+        project_id,
+        archived=data.archived,
+        expected_version=data.version,
+    )

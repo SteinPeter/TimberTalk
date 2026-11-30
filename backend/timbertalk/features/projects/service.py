@@ -53,6 +53,16 @@ _STATUS_ALIASES = {
 }
 
 
+class OutdatedProjectError(ValueError):
+    """Jemand anderes hat das Projekt inzwischen geändert (Fehler „veraltet“ nach S-10)."""
+
+    def __init__(self, project_id: int) -> None:
+        super().__init__(
+            f"Projekt {project_id} wurde inzwischen geändert. Bitte den neuen Stand ansehen "
+            "und die Änderung wiederholen."
+        )
+
+
 # --- Prüfungen und Hilfen -------------------------------------------------------
 
 
@@ -160,75 +170,88 @@ def _merge_schedule(
     return _validate_schedule(start, duration, end)
 
 
-def _customer_from_object(raw: Any) -> CustomerInfo | None:
-    """Übersetzt ein Kundenobjekt aus F2 in `CustomerInfo` (id, name)."""
-    if raw is None:
-        return None
-    customer_id = getattr(raw, "id", None)
-    if customer_id is None and isinstance(raw, dict):
-        customer_id = raw.get("id")
-    if customer_id is None:
-        return None
-
-    name = getattr(raw, "name", None)
-    if not name:
-        name = getattr(raw, "display_name", None)
-    if not name and isinstance(raw, dict):
-        name = raw.get("name") or raw.get("display_name")
-    if not name:
-        company = getattr(raw, "company_name", "") or ""
-        first = getattr(raw, "first_name", "") or ""
-        last = getattr(raw, "last_name", "") or ""
-        name = company.strip() or f"{first} {last}".strip() or f"Kunde #{customer_id}"
-    return CustomerInfo(id=int(customer_id), name=str(name).strip())
-
-
 def customers_from_f2_available() -> bool:
     """Meldet, ob der Service von Feature F2 (`customers/service.py`) schon bereitsteht."""
-    return callable(getattr(customers_service, "get_customer", None))
+    return all(
+        callable(getattr(customers_service, name, None))
+        for name in ("get_customer", "list_customers")
+    )
+
+
+def _placeholder_name(customer_id: int) -> str:
+    """Der Anzeigename eines Kunden, dessen Namen noch niemand kennt."""
+    return f"Kunde #{customer_id}"
+
+
+def _stored_customer_names(session: Session, except_project: int | None = None) -> dict[int, str]:
+    """Übergang ohne F2: die an Projekten gespeicherten Namen als Kundennummer → Name."""
+    names: dict[int, str] = {}
+    for row in session.exec(select(Project)).all():
+        if row.id != except_project and row.customer_name:
+            names[row.customer_id] = row.customer_name
+    return names
+
+
+def _transition_customer_name(
+    session: Session,
+    customer_id: int,
+    name: Any,
+    except_project: int | None = None,
+) -> str:
+    """Übergang ohne F2: Eine Kundennummer hat nur einen Namen.
+
+    Ist die Nummer schon unter einem anderen Namen bekannt, wird abgelehnt – so hängt ein
+    Tippfehler in der Nummer das Projekt nicht still an einen fremden Kunden.
+    """
+    cleaned = _clean_text(name)
+    if cleaned == _placeholder_name(customer_id):
+        cleaned = ""
+    known = _stored_customer_names(session, except_project).get(customer_id, "")
+    if cleaned and known and cleaned.casefold() != known.casefold():
+        raise ValueError(
+            f"Kunde {customer_id} ist schon als „{known}“ bekannt. Bitte die Kundennummer "
+            "prüfen oder den Namen leer lassen."
+        )
+    return known or cleaned
 
 
 def _resolve_customer_for_write(
     session: Session,
     customer_id: Any,
-    fallback_name: str = "",
+    fallback_name: Any = "",
+    except_project: int | None = None,
 ) -> tuple[int, str]:
     """Prüft die Kundennummer beim Speichern.
 
-    Ist F2 (`customers/service.py`) vorhanden, wird geprüft, ob der Kunde dort existiert, und sein
-    aktueller Name übernommen. Ohne F2 ist zumindest eine gültige Kundennummer ab 1 Pflicht.
+    Ist F2 (`customers/service.py`) vorhanden, muss der Kunde dort existieren und darf nicht
+    archiviert sein; sein aktueller Name wird übernommen. Ohne F2 ist eine gültige
+    Kundennummer ab 1 Pflicht.
     """
     if customer_id is None:
         raise ValueError(
             "Ein Projekt braucht einen Kunden und lässt sich ohne Kunde nicht speichern."
         )
     cid = _require_id(customer_id, "Kunde")
-    cleaned_name = _clean_text(fallback_name)
 
     if customers_from_f2_available():
-        customer = get_customer(session, cid)
+        customer = customers_service.get_customer(session, cid)
         if customer is None:
             raise LookupError(f"Kunde {cid} gibt es nicht.")
+        if getattr(customer, "archived", False):
+            raise ValueError(
+                f"Kunde {cid} ({customer.name}) ist archiviert. Bitte zuerst den Kunden "
+                "wiederherstellen."
+            )
         return cid, customer.name
 
-    # Übergangsweise ohne F2: Ist derselbe Kunde schon an einem Projekt bekannt, Namen übernehmen.
-    if not cleaned_name:
-        existing = get_customer(session, cid)
-        if existing is not None:
-            cleaned_name = existing.name
-    return cid, cleaned_name or f"Kunde #{cid}"
+    return cid, _transition_customer_name(session, cid, fallback_name, except_project)
 
 
 def _customer_name_map(session: Session) -> dict[int, str]:
-    """Baut eine Zuordnung Kundennummer → Name aus F2 (wenn vorhanden)."""
-    if not callable(getattr(customers_service, "list_customers", None)):
-        return {}
-    mapping: dict[int, str] = {}
-    for raw in customers_service.list_customers(session):
-        info = _customer_from_object(raw)
-        if info is not None:
-            mapping[info.id] = info.name
-    return mapping
+    """Baut eine Zuordnung Kundennummer → Name (aus F2, sonst aus den Projekten)."""
+    if customers_from_f2_available():
+        return {c.id: c.name for c in customers_service.list_customers(session)}
+    return _stored_customer_names(session)
 
 
 def _to_project_info(
@@ -237,15 +260,15 @@ def _to_project_info(
     customer_names: dict[int, str] | None = None,
 ) -> ProjectInfo:
     """Macht aus einer Tabellenzeile das Antwortobjekt `ProjectInfo` (inkl. S-03-Felder)."""
-    name = ""
-    if customer_names is not None and project.customer_id in customer_names:
-        name = customer_names[project.customer_id]
-    elif customers_from_f2_available():
+    if customer_names is None:
+        customer_names = _customer_name_map(session)
+    name = customer_names.get(project.customer_id, "")
+    if not name and customers_from_f2_available():
+        # Die Liste von F2 lässt archivierte Kunden weg, deshalb hier einzeln nachfragen.
         customer = get_customer(session, project.customer_id)
         if customer is not None:
             name = customer.name
-    if not name:
-        name = project.customer_name or f"Kunde #{project.customer_id}"
+    name = name or project.customer_name or _placeholder_name(project.customer_id)
 
     return ProjectInfo(
         id=project.id,  # type: ignore[arg-type]
@@ -259,6 +282,7 @@ def _to_project_info(
         end_date=project.end_date,
         notes=project.notes,
         archived=project.archived,
+        version=project.version,
     )
 
 
@@ -287,52 +311,43 @@ def get_project(session: Session, project_id: int) -> ProjectInfo | None:
 def get_customer(session: Session, customer_id: int) -> CustomerInfo | None:
     """Liefert einen Kunden mit id und name (S-03). Unbekannte ID → None.
 
-    Delegiert an `customers/service.py` (F2), sobald dort `get_customer` existiert.
+    Delegiert an `customers/service.py` (F2), sobald dort Kunden bereitstehen.
     Bis dahin liest die Funktion den Kunden aus bereits angelegten Projekten.
     """
     if not _is_id(customer_id):
         return None
-    f2_get = getattr(customers_service, "get_customer", None)
-    if callable(f2_get):
-        return _customer_from_object(f2_get(session, customer_id))
+    if customers_from_f2_available():
+        customer = customers_service.get_customer(session, customer_id)
+        if customer is None:
+            return None
+        return CustomerInfo(id=customer.id, name=customer.name)
 
-    statement = (
-        select(Project)
-        .where(Project.customer_id == customer_id)
-        .order_by(Project.id.desc())  # type: ignore[union-attr]
-        .limit(1)
-    )
-    project = session.exec(statement).first()
-    if project is None:
+    statement = select(Project.id).where(Project.customer_id == customer_id).limit(1)
+    if session.exec(statement).first() is None:
         return None
-    name = project.customer_name or f"Kunde #{customer_id}"
-    return CustomerInfo(id=customer_id, name=name)
+    name = _stored_customer_names(session).get(customer_id)
+    return CustomerInfo(id=customer_id, name=name or _placeholder_name(customer_id))
 
 
 def list_customers(session: Session) -> CustomerLookupResponse:
-    """Liefert bekannte Kunden für die Auswahl im Frontend (aus F2 oder aus Projekten)."""
-    f2_list = getattr(customers_service, "list_customers", None)
-    if callable(f2_list):
-        items = []
-        for raw in f2_list(session):
-            info = _customer_from_object(raw)
-            if info is not None:
-                items.append(info)
-        items.sort(key=lambda item: (item.name.casefold(), item.id))
-        return CustomerLookupResponse(source="customers", customers=items)
+    """Liefert bekannte Kunden für die Auswahl im Frontend (aus F2 oder aus Projekten).
 
-    rows = session.exec(
-        select(Project).order_by(Project.id.desc())  # type: ignore[union-attr]
-    ).all()
-    seen: dict[int, CustomerInfo] = {}
-    for row in rows:
-        if row.customer_id not in seen:
-            seen[row.customer_id] = CustomerInfo(
-                id=row.customer_id,
-                name=row.customer_name or f"Kunde #{row.customer_id}",
-            )
-    items = sorted(seen.values(), key=lambda item: (item.name.casefold(), item.id))
-    return CustomerLookupResponse(source="fallback", customers=items)
+    F2 lässt archivierte Kunden weg – für sie lässt sich kein Projekt anlegen.
+    """
+    if customers_from_f2_available():
+        source = "customers"
+        items = [
+            CustomerInfo(id=c.id, name=c.name) for c in customers_service.list_customers(session)
+        ]
+    else:
+        source = "fallback"
+        names = _stored_customer_names(session)
+        used = set(session.exec(select(Project.customer_id)).all())
+        items = [
+            CustomerInfo(id=cid, name=names.get(cid) or _placeholder_name(cid)) for cid in used
+        ]
+    items.sort(key=lambda item: (item.name.casefold(), item.id))
+    return CustomerLookupResponse(source=source, customers=items)
 
 
 # --- Projekte lesen und suchen --------------------------------------------------
@@ -490,12 +505,15 @@ def _clean_changes(
     changes: dict[str, Any] = {}
     new_customer = "customer_id" in fields and fields["customer_id"] != project.customer_id
     if new_customer:
-        fallback = fields.get("customer_name", "")
-        cid, resolved_name = _resolve_customer_for_write(session, fields["customer_id"], fallback)
+        cid, resolved_name = _resolve_customer_for_write(
+            session, fields["customer_id"], fields.get("customer_name"), project.id
+        )
         changes["customer_id"] = cid
         changes["customer_name"] = resolved_name
     elif "customer_name" in fields and not customers_from_f2_available():
-        cleaned = _clean_text(fields["customer_name"])
+        cleaned = _transition_customer_name(
+            session, project.customer_id, fields["customer_name"], project.id
+        )
         changes["customer_name"] = cleaned or project.customer_name
     elif "customer_id" in fields:
         # Derselbe Kunde wie bisher: nicht erneut gegen F2 prüfen, sonst ließe sich ein Projekt
@@ -524,9 +542,17 @@ def update_project(
     session: Session,
     project_id: int,
     fields: dict[str, Any],
+    expected_version: int | None = None,
 ) -> ProjectInfo:
-    """Ändert die übergebenen Felder eines Projekts."""
+    """Ändert die übergebenen Felder eines Projekts und zählt seine Versionsnummer hoch.
+
+    `expected_version` ist die Version, die der Mensch beim Ändern vor sich hatte. Passt sie
+    nicht mehr, wird mit `OutdatedProjectError` abgelehnt statt still zu überschreiben.
+    """
     project = _get_project_row(session, project_id)
+    pid, version = project.id, project.version
+    if expected_version is not None and expected_version != version:
+        raise OutdatedProjectError(pid)
     changes = _clean_changes(session, project, fields)
     start_date, duration_days, end_date = _merge_schedule(project, changes)
 
@@ -534,23 +560,41 @@ def update_project(
     if "baustelle" in changes:
         changes["site_address"] = changes.pop("baustelle")
     changes |= {"start_date": start_date, "duration_days": duration_days, "end_date": end_date}
-    for attribute, value in changes.items():
-        setattr(project, attribute, value)
 
-    session.add(project)
+    # Gespeichert wird nur, wenn die Version noch dieselbe ist – auch dann, wenn zwei
+    # Anfragen gleichzeitig eintreffen.
+    statement = (
+        update(Project)
+        .where(Project.id == pid, Project.version == version)
+        .values(**changes, version=version + 1)
+    )
+    if session.exec(statement).rowcount != 1:
+        session.rollback()
+        raise OutdatedProjectError(pid)
     session.commit()
     session.refresh(project)
     return _to_project_info(session, project)
 
 
-def set_project_status(session: Session, project_id: int, status: str) -> ProjectInfo:
+def set_project_status(
+    session: Session,
+    project_id: int,
+    status: str,
+    expected_version: int | None = None,
+) -> ProjectInfo:
     """Setzt den Status eines Projekts."""
-    return update_project(session, project_id, {"status": status})
+    return update_project(session, project_id, {"status": status}, expected_version)
 
 
-def archive_project(session: Session, project_id: int, *, archived: bool = True) -> ProjectInfo:
+def archive_project(
+    session: Session,
+    project_id: int,
+    *,
+    archived: bool = True,
+    expected_version: int | None = None,
+) -> ProjectInfo:
     """Archiviert ein Projekt oder stellt es wieder her."""
-    return update_project(session, project_id, {"archived": archived})
+    return update_project(session, project_id, {"archived": archived}, expected_version)
 
 
 # --- Entwürfe für KI-Werkzeuge (S-09 / S-10, Übergang bis F7) -------------------
@@ -587,7 +631,7 @@ def create_project_draft(
     notes: str = "",
 ) -> int:
     """Prüft alle Angaben und legt das neue Projekt als Entwurf an (S-09 / S-10)."""
-    cid, resolved_name = _resolve_customer_for_write(session, customer_id)
+    cid, _ = _resolve_customer_for_write(session, customer_id)
     cleaned_name = _require_text(name, "Projektname")
     cleaned_site = _clean_text(baustelle)
     checked_status = _require_status(status)
@@ -596,7 +640,6 @@ def create_project_draft(
 
     payload = {
         "customer_id": cid,
-        "customer_name": resolved_name,
         "name": cleaned_name,
         "baustelle": cleaned_site,
         "status": checked_status,
@@ -627,6 +670,7 @@ def update_project_draft(session: Session, project_id: int, fields: dict[str, An
     draft = ProjectDraft(
         action="update",
         project_id=project.id,
+        project_version=project.version,
         payload_json=_serialize_payload(changes),
     )
     session.add(draft)
@@ -642,6 +686,7 @@ def set_project_status_draft(session: Session, project_id: int, status: str) -> 
     draft = ProjectDraft(
         action="set_status",
         project_id=project.id,
+        project_version=project.version,
         payload_json=_serialize_payload({"status": checked_status}),
     )
     session.add(draft)
@@ -658,6 +703,7 @@ def archive_project_draft(session: Session, project_id: int, *, archived: bool =
     draft = ProjectDraft(
         action="archive",
         project_id=project.id,
+        project_version=project.version,
         payload_json=_serialize_payload({"archived": archived}),
     )
     session.add(draft)
@@ -691,32 +737,22 @@ def confirm_draft(session: Session, draft_id: int) -> ProjectInfo:
     """Bestätigt einen offenen Entwurf und führt die gespeicherte Aktion aus (für F7).
 
     Aktion und Abschluss des Entwurfs werden gemeinsam gespeichert. Schlägt die Aktion fehl,
-    bleibt der Entwurf offen.
+    bleibt der Entwurf offen. Wurde das Projekt seit dem Entwurf geändert, kommt
+    `OutdatedProjectError`.
     """
     draft = _close_draft(session, draft_id, DRAFT_STATUS_CONFIRMED)
+    action, project_id, version = draft.action, draft.project_id, draft.project_version
     try:
         payload = _deserialize_payload(draft.payload_json)
-        if draft.action == "create":
+        if action == "create":
             result = create_project(session, **payload)
             draft.project_id = result.id
             session.add(draft)
             session.commit()
-        elif draft.action == "update":
-            result = update_project(session, draft.project_id, payload)  # type: ignore[arg-type]
-        elif draft.action == "set_status":
-            result = set_project_status(
-                session,
-                draft.project_id,  # type: ignore[arg-type]
-                payload["status"],
-            )
-        elif draft.action == "archive":
-            result = archive_project(
-                session,
-                draft.project_id,  # type: ignore[arg-type]
-                archived=payload["archived"],
-            )
+        elif action in ("update", "set_status", "archive"):
+            result = update_project(session, project_id, payload, version)  # type: ignore[arg-type]
         else:
-            raise ValueError(f"Unbekannte Entwurfsaktion „{draft.action}“.")
+            raise ValueError(f"Unbekannte Entwurfsaktion „{action}“.")
     except Exception:
         session.rollback()
         raise

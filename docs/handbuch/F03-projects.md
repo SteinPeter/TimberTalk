@@ -1,6 +1,6 @@
 # F3 – Projekte (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F03-projects.md` · **Pate:** Licheng Ou, Tingyu Li · **Stand:** 2026-11-25
+> **Steckbrief:** `docs/features/F03-projects.md` · **Pate:** Licheng Ou, Tingyu Li · **Stand:** 2026-11-30
 
 ## Dateien
 
@@ -12,31 +12,41 @@
 | `backend/timbertalk/features/projects/tools.py` | Fünf KI-Werkzeuge nach S-09 / S-12 (`TOOLS` und `call_tool()`). |
 | `backend/timbertalk/features/projects/test_projects.py` | Tests für Service, S-03 (mit und ohne F2), Endpunkte und alle Werkzeuge. |
 | `frontend/features/projects/projects.js` | Reiter „Projekte“: Suche, Filter, Ansicht „Alle Projekte“ und „Nach Kunde“, Formular zum Anlegen/Bearbeiten, Statuswechsel und Archivieren. |
-| `frontend/features/projects/projects.css` | Gestaltung des Reiters im eigenen Ordner; nutzt ausschließlich die Farbvariablen aus `style.css`. |
+| `frontend/features/projects/customer-projects.js` | Liste der Projekte eines Kunden und der Baustein `renderCustomerProjects()`; dazu Statusnamen und Zeitraum-Text. |
 
-Es werden **keine gemeinsamen Dateien** geändert. Daraus folgen zwei Abweichungen, die mit den
-Leads abzustimmen sind:
+Außerhalb der Feature-Ordner geändert:
 
-- Das Handbuch (Abschnitt 7) sieht CSS in `style.css` vor. F3 lädt stattdessen `projects.css`
-  selbst (`ensureStylesheet()`).
-- `shared/api.js` kennt nur `getJson()`. Schreibende Anfragen schickt `sendJson()` in
-  `projects.js`.
+| Datei | Was |
+| --- | --- |
+| `backend/timbertalk/features/accounts/permissions.py` | Recht `projects.manage` (Bereich „Projekte“); Standard: Admin, Chef, Meister, Verwaltung. |
+| `backend/timbertalk/demo.py` | Beispielprojekte „Carport“, „Dachsanierung“, „Dachgaube“; Buchungen und Termine verweisen auf sie. Kann F2 Kunden anlegen (`create_customer`), entstehen auch die Kunden; sonst nimmt ein Beispielprojekt die nächste Kundennummer, an der kein anderer Name hängt. |
+| `backend/tests/test_demo.py` | Prüft die Beispielprojekte. |
+| `frontend/style.css` | Abschnitt „Projekte“ (Klassen `projects-…`). Formulare, Knöpfe und Meldungen sind die gemeinsamen Klassen. |
+| `docs/handbuch.md` | Dateiliste und Reiter-Tabelle. |
+
+Der Reiter benutzt die gemeinsamen Helfer: `getJson()`/`sendJson()` aus `shared/api.js`, `el()`,
+`field()`, `messageBox()` aus `shared/dom.js` und `can()` aus `shared/session.js`.
 
 ## Endpunkte
 
-| Methode und Adresse | Service-Funktion | Was sie tut |
-| --- | --- | --- |
-| `GET /api/projects?text=&customer_id=&status=&include_archived=` | `list_projects()` | Sucht und filtert Projekte (standardmäßig ohne archivierte). |
-| `POST /api/projects` | `create_project()` | Legt ein neues Projekt zu einem Kunden an (ohne Kunde: 422). |
-| `GET /api/projects/customers` | `list_customers()` | Liefert Kunden für die Auswahl im Frontend (aus F2 oder aus vorhandenen Projekten). |
-| `GET /api/projects/by-customer?include_archived=` | `list_customer_projects()` | Gruppiert alle Projekte je Kunde. |
-| `GET /api/projects/{project_id}` | `get_project()` | Liefert ein einzelnes Projekt (sonst 404). |
-| `PATCH /api/projects/{project_id}` | `update_project()` | Ändert die übergebenen Felder eines Projekts. |
-| `PATCH /api/projects/{project_id}/status` | `set_project_status()` | Setzt den Status eines Projekts. |
-| `POST /api/projects/{project_id}/archive` | `archive_project()` | Archiviert ein Projekt (`archived: true`) oder stellt es wieder her (`archived: false`). |
+Alle Endpunkte verlangen eine Anmeldung. „Recht“ nennt, was zusätzlich nötig ist.
+
+| Methode und Adresse | Recht | Service-Funktion | Was sie tut |
+| --- | --- | --- | --- |
+| `GET /api/projects?text=&customer_id=&status=&include_archived=` | – | `list_projects()` | Sucht und filtert Projekte (standardmäßig ohne archivierte). |
+| `POST /api/projects` | `projects.manage` | `create_project()` | Legt ein neues Projekt zu einem Kunden an (ohne Kunde: 422). |
+| `GET /api/projects/customers` | – | `list_customers()` | Liefert Kunden für die Auswahl im Frontend (aus F2 ohne archivierte, sonst aus vorhandenen Projekten). |
+| `GET /api/projects/by-customer?include_archived=` | – | `list_customer_projects()` | Gruppiert alle Projekte je Kunde. |
+| `GET /api/projects/{project_id}` | – | `get_project()` | Liefert ein einzelnes Projekt (sonst 404). |
+| `PATCH /api/projects/{project_id}` | `projects.manage` | `update_project()` | Ändert die übergebenen Felder eines Projekts. Pflicht: `version`. |
+| `PATCH /api/projects/{project_id}/status` | `projects.manage` | `set_project_status()` | Setzt den Status eines Projekts. Pflicht: `version`. |
+| `POST /api/projects/{project_id}/archive` | `projects.manage` | `archive_project()` | Archiviert ein Projekt (`archived: true`) oder stellt es wieder her (`archived: false`). Pflicht: `version`. |
+
+Jeder ändernde Endpunkt hat ein `summary`; unter diesem Namen steht er im Änderungsprotokoll
+(F11), zum Beispiel „Projekt anlegen“.
 
 Fehler aus dem Service werden in `api.py` über `_run()` übersetzt: `LookupError` → 404,
-`ValueError` → 422 mit deutschem Fehlertext.
+`OutdatedProjectError` → 409, sonstige `ValueError` → 422, jeweils mit deutschem Fehlertext.
 
 Zusätzliche Service-Funktionen ohne eigenen Endpunkt (für andere Features):
 - `get_project(session, project_id)` und `get_customer(session, customer_id)` für Team B (S-03) und F5.
@@ -50,10 +60,13 @@ Alle Tabellennamen beginnen mit `projects_`.
 
 | Tabelle | Spalten (wichtigste) | Verweist auf |
 | --- | --- | --- |
-| `projects_project` | `id`, `customer_id`, `customer_name`, `name`, `site_address`, `status`, `start_date`, `duration_days`, `end_date`, `notes`, `archived` | `customer_id` (logischer Verweis auf F2) |
-| `projects_draft` | `id`, `action`, `project_id`, `payload_json`, `status` | `projects_project` (optional bei `update`, `set_status`, `archive`) |
+| `projects_project` | `id`, `customer_id`, `customer_name`, `name`, `site_address`, `status`, `start_date`, `duration_days`, `end_date`, `notes`, `archived`, `version` | `customer_id` (logischer Verweis auf F2) |
+| `projects_draft` | `id`, `action`, `project_id`, `project_version`, `payload_json`, `status` | `projects_project` (optional bei `update`, `set_status`, `archive`) |
 
 - Erlaubte Statuswerte: `angefragt`, `geplant`, `in_arbeit`, `abgeschlossen`, `abgerechnet`.
+- Ohne Migrationen (`create_tables()` ändert bestehende Tabellen nicht): Wer einen früheren Stand
+  dieses Features schon gestartet hat, dessen Tabellen fehlen `version` und `project_version`.
+  Dann hilft, die Beispieldatenbank zu löschen oder die beiden `projects_`-Tabellen zu entfernen.
 
 ## Zeitraum
 
@@ -69,8 +82,39 @@ Alle Tabellennamen beginnen mit `projects_`.
 ## Ändern ohne halbe Stände
 
 `update_project()` prüft zuerst alles (`_clean_changes()`, `_merge_schedule()`) und schreibt erst
-dann in das Objekt. So bleibt nach einer abgelehnten Änderung nichts in der Sitzung zurück. Bleibt
-der Kunde derselbe, wird er nicht erneut gegen F2 geprüft.
+dann. So bleibt nach einer abgelehnten Änderung nichts in der Sitzung zurück. Bleibt der Kunde
+derselbe, wird er nicht erneut gegen F2 geprüft – Projekte eines archivierten Kunden lassen sich
+also weiter ändern.
+
+## Gleichzeitig arbeiten: die Versionsnummer
+
+Jedes Projekt beginnt mit `version` 1; jede Änderung zählt eins weiter. Die Endpunkte zum Ändern
+verlangen die Version, die der Mensch gesehen hat. `update_project()` schreibt in **einem**
+Datenbankbefehl nur, wenn die Version noch stimmt (`UPDATE … WHERE version = …`); sonst entsteht
+`OutdatedProjectError`. So können auch zwei gleichzeitige Anfragen nichts überschreiben.
+
+Im Service ist `expected_version` freiwillig: Wer ohne sie ruft, ändert den aktuellen Stand.
+
+Der Reiter lädt nach so einer Ablehnung neu und zeigt dann die Meldung. Im Formular bleiben die
+Eingaben stehen; erneutes „Bearbeiten“ zeigt den neuen Stand. Steht das Projekt wegen Suche,
+Filter oder Archiv nicht mehr in der Liste, sagt die Meldung das dazu.
+
+Eine Fehlermeldung bleibt beim Scrollen oben sichtbar. Nach Statuswechsel, Archivieren und dem
+Formular geht der Tastaturfokus zurück an die Stelle in der Liste (`focusArchiveButton()`,
+`focusEditButton()`), weil die Liste dabei neu aufgebaut wird.
+
+## Kunden
+
+| Lage | Verhalten beim Speichern |
+| --- | --- |
+| F2 vorhanden, Kunde unbekannt | abgelehnt (`LookupError`) |
+| F2 vorhanden, Kunde archiviert | abgelehnt, solange ein Projekt neu zu ihm kommt |
+| F2 vorhanden | Der Name kommt immer aus F2. |
+| Übergang ohne F2 | Eine Nummer hat nur einen Namen. Ein anderer Name wird abgelehnt (Groß- und Kleinschreibung zählt nicht); der Platzhalter „Kunde #4“ zählt nicht als Name. Berichtigen lässt sich ein Name, solange nur ein Projekt ihn trägt. |
+
+„F2 vorhanden“ heißt: `customers/service.py` hat `get_customer()` und `list_customers()`
+(`customers_from_f2_available()`). F3 benutzt von einem Kunden nur `id`, `name` und `archived`.
+Der Übergangsweg kann entfernt werden, sobald F2 in `main` ist.
 
 ## Weg einer typischen Anfrage
 
@@ -78,8 +122,9 @@ Neues Projekt im Reiter „Projekte“ anlegen:
 
 1. Der Zimmerer klickt auf „Neues Projekt“, wählt einen Kunden, trägt Name („Carport“), Baustelle
    („Potsdam“), Startdatum und Dauer ein und klickt auf „Projekt anlegen“.
-2. `projects.js` sendet `POST /api/projects` über `sendJson()`.
-3. `create_project()` in `api.py` ruft `service.create_project()` auf (über `_run()`).
+2. `projects.js` sendet `POST /api/projects` über `sendJson()` aus `shared/api.js`.
+3. `require("projects.manage")` prüft das Recht; dann ruft `create_project()` in `api.py`
+   `service.create_project()` auf (über `_run()`).
 4. Der Service prüft Kundennummer (über `customers/service.py`, sobald F2 aktiv ist), Name, Status
    und Zeitraum, berechnet das Enddatum und speichert die Zeile in `projects_project`.
 5. Das neue `ProjectInfo` geht als JSON zurück. `projects.js` schließt das Formular, zeigt eine
@@ -93,6 +138,17 @@ Der Reiter lädt neu, wenn man auf ihn oder in das Browser-Fenster zurückkehrt 
 `visibilitychange`), weil `app.js` jeden Reiter nur einmal aufbaut. So erscheinen Einträge von
 anderen Geräten (LS-03) und neue Kunden. Eine verspätete Antwort überschreibt keine neuere
 (`listRequest`, `overviewRequest`).
+
+## Baustein für den Kunden-Reiter
+
+```js
+import { renderCustomerProjects } from "../projects/customer-projects.js";
+renderCustomerProjects(container, customer.id); // dritter Wert: { includeArchived: true }
+```
+
+Er holt `GET /api/projects?customer_id=…` und zeigt Name, Baustelle, Zeitraum und Status. Wurde
+inzwischen ein anderer Kunde angezeigt, verwirft er die verspätete Antwort. Die Ansicht „Nach
+Kunde“ benutzt dieselbe Liste.
 
 ## Werkzeuge (S-09, S-12)
 
@@ -122,18 +178,23 @@ Eine freiwillige Angabe mit dem Wert `null` gilt als nicht gemacht; innerhalb vo
 
 ## Entwürfe
 
-Ein Änderungsentwurf merkt sich nur die verlangten Änderungen; das Enddatum wird erst beim
-Bestätigen berechnet. `confirm_draft()` speichert Aktion und Abschluss gemeinsam. Ein Entwurf
-lässt sich nur einmal abschließen; schlägt die Aktion fehl, bleibt er offen.
+Ein Änderungsentwurf merkt sich die verlangten Änderungen und die Version des Projekts; das
+Enddatum wird erst beim Bestätigen berechnet. Wurde das Projekt inzwischen geändert, lehnt
+`confirm_draft()` ab (`OutdatedProjectError`) – der Entwurf bleibt offen und kann verworfen
+werden. `confirm_draft()` speichert Aktion und Abschluss gemeinsam. Ein Entwurf lässt sich nur
+einmal abschließen; schlägt die Aktion fehl, bleibt er offen.
 
 ## Abhängigkeiten zu anderen Features
 
 - **Ruft auf (optional, über `service.py`):** `timbertalk.features.customers.service` (`get_customer`,
   `list_customers`), sobald Feature F2 diese Funktionen bereitstellt. Solange F2 noch leer ist,
   arbeitet F3 übergangsweise mit Kundennummer + optionalem Kundennamen.
+- **Nutzt:** `accounts` (`require()` aus `deps.py`, Recht in `permissions.py`); die
+  Beispieldaten in `demo.py` ruft `create_project()` auf.
 - **Wird aufgerufen von:**
   - Team B / `bridge.py` (S-03): `get_project()`, `get_customer()`.
-  - F2 (Kunden): `list_projects_for_customer()`, `list_customer_projects()`.
+  - F2 (Kunden): `renderCustomerProjects()` im Frontend, `list_projects_for_customer()`,
+    `list_customer_projects()`.
   - F4 (Stunden), F5 (Material/Preise), F9 (Rechnung), F12 (Planung): `get_project()`, `list_projects()`.
   - F7 (Entwürfe/Bestätigung): `confirm_draft()`, `reject_draft()`.
 
@@ -146,4 +207,6 @@ lässt sich nur einmal abschließen; schlägt die Aktion fehl, bleibt er offen.
 | Projektstatus | `PROJECT_STATUSES` (`angefragt`, `geplant`, `in_arbeit`, `abgeschlossen`, `abgerechnet`) |
 | Archivierung | `archived` (Flag statt Löschen) |
 | Entwurf | `ProjectDraft` (Tabelle `projects_draft`) mit `confirm_draft()` und `reject_draft()` |
+| Version | `version` (Änderungszähler), `OutdatedProjectError` („inzwischen geändert“) |
+| Recht zum Ändern | `projects.manage` |
 | Werkzeug | `Tool` in `tools.py` nach S-09 / S-12 |

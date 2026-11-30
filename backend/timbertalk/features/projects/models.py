@@ -47,6 +47,7 @@ class Project(SQLModel, table=True):
     end_date: date | None = None
     notes: str = ""
     archived: bool = Field(default=False, index=True)
+    version: int = 1  # steigt bei jeder Änderung, gegen stilles Überschreiben
 
 
 class ProjectDraft(SQLModel, table=True):
@@ -61,6 +62,7 @@ class ProjectDraft(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     action: str  # create, update, set_status, archive
     project_id: int | None = Field(default=None, index=True)
+    project_version: int | None = None  # Stand des Projekts, auf dem der Entwurf beruht
     payload_json: str
     status: str = Field(default=DRAFT_STATUS_OPEN, index=True)
 
@@ -92,6 +94,7 @@ class ProjectInfo(SQLModel):
     end_date: date | None = None
     notes: str = ""
     archived: bool = False
+    version: int = 1
 
 
 class CustomerLookupResponse(SQLModel):
@@ -125,6 +128,7 @@ class ProjectCreate(SQLModel):
 class ProjectUpdate(SQLModel):
     """Eingabe: Felder eines bestehenden Projekts ändern (nur gesetzte Felder werden geändert)."""
 
+    version: int  # die Version, die beim Ändern angezeigt wurde
     customer_id: int | None = None
     name: str | None = None
     baustelle: str | None = None
@@ -140,10 +144,12 @@ class ProjectUpdate(SQLModel):
 class ProjectStatusIn(SQLModel):
     """Eingabe: Status eines Projekts ändern."""
 
+    version: int
     status: str
 
 
 class ProjectArchiveIn(SQLModel):
     """Eingabe: Projekt archivieren oder wiederherstellen."""
 
+    version: int
     archived: bool = True
