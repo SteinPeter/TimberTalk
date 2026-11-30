@@ -18,6 +18,9 @@ export const title = "Projekte";
 
 // Dieselbe Obergrenze wie MAX_DURATION_DAYS in service.py.
 const MAX_DURATION_DAYS = 3650;
+// Dieselben Höchstlängen wie SHORT_TEXT und LONG_TEXT in models.py.
+const SHORT_TEXT = "200";
+const LONG_TEXT = "2000";
 
 // --- Kleine Helfer ----------------------------------------------------------------
 
@@ -48,8 +51,12 @@ export function render(panel) {
   let projects = [];
   let customerGroups = [];
   let editingProject = null; // das Projekt im Formular, null beim Anlegen
+  let openedValues = null; // das Formular, wie es geöffnet wurde (für „nicht gespeichert“)
+  let durationEmptiedByEnd = false; // ging die Dauer nur, weil das Ende geleert wurde?
   let nameTyped = false; // hat der Mensch den Kundennamen selbst eingetippt?
   let saving = false;
+  // Projekte, für die gerade eine Änderung unterwegs ist: Ihre Bedienelemente sind gesperrt.
+  const busy = new Set();
   let viewMode = "list"; // "list" oder "customers"
   let searchTimer = null;
   // Zähler der Anfragen: Eine verspätete Antwort darf eine neuere nicht überschreiben.
@@ -90,6 +97,7 @@ export function render(panel) {
     id: "projects-customer-name",
     name: "customer_name",
     type: "text",
+    maxlength: SHORT_TEXT,
     placeholder: "z. B. Familie Berger",
     autocomplete: "off",
   });
@@ -114,12 +122,14 @@ export function render(panel) {
     name: "name",
     type: "text",
     required: "",
+    maxlength: SHORT_TEXT,
     placeholder: "z. B. Carport oder Dachstuhl",
   });
   const siteInput = el("input", {
     id: "projects-site",
     name: "baustelle",
     type: "text",
+    maxlength: SHORT_TEXT,
     placeholder: "z. B. Hauptstr. 12, Potsdam",
   });
   const statusSelect = el(
@@ -142,6 +152,7 @@ export function render(panel) {
   const notesInput = el("textarea", {
     id: "projects-notes",
     name: "notes",
+    maxlength: LONG_TEXT,
     placeholder: "Hinweise zur Baustelle",
   });
 
@@ -170,7 +181,11 @@ export function render(panel) {
       "div",
       { class: "form-row" },
       field("Geplanter Start", startInput),
-      field("Dauer in Tagen", durationInput, "Beginn, Dauer und Ende passen sich an."),
+      field(
+        "Dauer in Tagen",
+        durationInput,
+        "Beginn, Dauer und Ende passen sich an. Wer das Ende leert, leert auch die Dauer.",
+      ),
       field("Geplantes Ende", endInput),
     ),
     field("Notiz", notesInput),
@@ -257,6 +272,30 @@ export function render(panel) {
     "Anlegen und ändern darf, wer das Recht „Projekte anlegen, ändern und archivieren“ hat.",
   );
 
+  // --- Rückfrage vor dem Verwerfen ---
+  // Der sichere Knopf steht vorn und hat den Fokus; Escape bedeutet „weiter bearbeiten“.
+  const keepButton = el(
+    "button",
+    { type: "button", class: "button-quiet", autofocus: "" },
+    "Weiter bearbeiten",
+  );
+  const discardButton = el(
+    "button",
+    { type: "button", class: "button projects-discard" },
+    "Änderungen verwerfen",
+  );
+  const discardDialog = el(
+    "dialog",
+    {
+      class: "projects-dialog",
+      "aria-labelledby": "projects-dialog-title",
+      "aria-describedby": "projects-dialog-text",
+    },
+    el("h2", { id: "projects-dialog-title" }, "Änderungen verwerfen?"),
+    el("p", { id: "projects-dialog-text" }, "Die Eingaben im Formular sind noch nicht gespeichert."),
+    el("div", { class: "form-actions" }, keepButton, discardButton),
+  );
+
   const root = el(
     "div",
     { class: "projects-root" },
@@ -268,6 +307,7 @@ export function render(panel) {
     viewBar,
     listArea,
     customerArea,
+    discardDialog,
   );
   panel.replaceChildren(root);
 
@@ -282,7 +322,19 @@ export function render(panel) {
   function updateSaveButton() {
     const hasCustomer = selectedCustomerId() !== null;
     const hasName = nameInput.value.trim().length > 0;
-    saveButton.disabled = saving || !(hasCustomer && hasName);
+    saveButton.disabled = saving || busy.has(editingProject?.id) || !(hasCustomer && hasName);
+  }
+
+  // Sperrt, was während einer laufenden Änderung nichts auslösen darf: Eine zweite Änderung
+  // trüge noch die alte Version und ginge verloren. Beim Speichern bleibt auch das Formular offen.
+  function updateLocks() {
+    newButton.disabled = saving;
+    cancelButton.disabled = saving;
+    for (const control of root.querySelectorAll("[data-project]")) {
+      const opensForm = control.hasAttribute("data-edit");
+      control.disabled = busy.has(Number(control.dataset.project)) || (saving && opensForm);
+    }
+    updateSaveButton();
   }
 
   function durationValue() {
@@ -298,9 +350,18 @@ export function render(panel) {
     }
   }
 
-  // Neues Ende: die Dauer rückt nach.
+  // Neues Ende: die Dauer rückt nach. Leeres Ende: Die Dauer geht mit, sonst würde der Service
+  // das Ende aus Beginn und Dauer wieder ausrechnen.
   function syncDuration() {
-    if (!startInput.value || !endInput.value || !durationInput.value) {
+    if (!endInput.value) {
+      // Ein halb eingetipptes Datum (badInput) ist noch nicht „geleert“.
+      if (!endInput.validity.badInput && startInput.value && durationInput.value) {
+        durationInput.value = "";
+        durationEmptiedByEnd = true;
+      }
+      return;
+    }
+    if (!startInput.value || !(durationInput.value || durationEmptiedByEnd)) {
       return;
     }
     const days = daysBetween(startInput.value, endInput.value) + 1;
@@ -374,12 +435,62 @@ export function render(panel) {
     }
   }
 
+  // Alles, was man im Formular eintragen kann – zum Vergleich mit dem Stand beim Öffnen.
+  function formValues() {
+    return {
+      customer: customerSelect.value,
+      customerId: customerIdInput.value,
+      customerName: customerNameInput.value,
+      name: nameInput.value,
+      site: siteInput.value,
+      status: statusSelect.value,
+      start: startInput.value,
+      duration: durationInput.value,
+      end: endInput.value,
+      notes: notesInput.value,
+      unfinished: [startInput, durationInput, endInput].map((input) => input.validity.badInput),
+    };
+  }
+
+  function hasUnsavedInput() {
+    return !form.hidden && JSON.stringify(formValues()) !== JSON.stringify(openedValues);
+  }
+
+  // Fragt, ob die Eingaben verworfen werden dürfen.
+  function askDiscard() {
+    return new Promise((resolve) => {
+      discardDialog.returnValue = "";
+      discardDialog.addEventListener(
+        "close",
+        () => resolve(discardDialog.returnValue === "discard"),
+        { once: true },
+      );
+      discardDialog.showModal();
+    });
+  }
+
+  // „Neues Projekt“ und „Bearbeiten“: nie ungefragt über Eingaben hinweg.
+  async function requestForm(project = null) {
+    if (!hasUnsavedInput() || (await askDiscard())) {
+      openForm(project);
+    }
+  }
+
+  async function requestClose() {
+    if (!hasUnsavedInput() || (await askDiscard())) {
+      closeForm();
+    }
+  }
+
   function openForm(project = null) {
     formMessage.clear();
     editingProject = project;
     nameTyped = false;
+    durationEmptiedByEnd = false;
     syncCustomerInputs();
-    formTitle.textContent = project ? `Projekt #${project.id} bearbeiten` : "Neues Projekt anlegen";
+    formTitle.textContent = project
+      ? `Projekt Nr. ${project.id} bearbeiten`
+      : "Neues Projekt anlegen";
     saveButton.textContent = project ? "Änderungen speichern" : "Projekt anlegen";
 
     if (project) {
@@ -406,15 +517,20 @@ export function render(panel) {
       notesInput.value = "";
     }
     form.hidden = false;
+    openedValues = formValues();
     updateSaveButton();
     (customerSource === "customers" ? customerSelect : customerIdInput).focus();
   }
 
-  function closeForm() {
-    const editedId = editingProject?.id;
+  function hideForm() {
     form.hidden = true;
     editingProject = null;
     formMessage.clear();
+  }
+
+  function closeForm() {
+    const editedId = editingProject?.id;
+    hideForm();
     focusEditButton(editedId);
   }
 
@@ -423,6 +539,54 @@ export function render(panel) {
   function focusEditButton(projectId) {
     const area = viewMode === "list" ? listArea : customerArea;
     (area.querySelector(`[data-edit="${projectId}"]`) ?? newButton).focus();
+  }
+
+  // Übernimmt die Antwort auf eine eigene Änderung sofort in Liste, Kundenansicht und Formular.
+  // sentVersion ist die Version, die mit der Änderung geschickt wurde.
+  function takeOver(saved, sentVersion) {
+    const replace = (list) => list.map((p) => (p.id === saved.id ? saved : p));
+    projects = replace(projects);
+    customerGroups = customerGroups.map((g) => ({ ...g, projects: replace(g.projects) }));
+    // Das offene Formular bekommt die neue Version nur, wenn es auf demselben Stand beruht.
+    // Sonst würde das Speichern still überschreiben, was jemand anderes geändert hat.
+    if (editingProject?.id === saved.id && editingProject.version === sentVersion) {
+      if (editingProject.status !== saved.status) {
+        statusSelect.value = saved.status;
+        openedValues.status = saved.status;
+      }
+      editingProject = saved;
+    }
+  }
+
+  // Eine Änderung direkt aus der Liste (Status, Archiv). Bis die neue Liste da ist, sind die
+  // Bedienelemente dieses Projekts gesperrt.
+  async function changeFromList(project, send, successText) {
+    message.clear();
+    busy.add(project.id);
+    updateLocks();
+    let failure = null;
+    try {
+      takeOver(await send(), project.version);
+      message.show(successText);
+    } catch (error) {
+      failure = error;
+    }
+    // Neu laden holt den aktuellen Stand samt Version, danach kommt eine Fehlermeldung.
+    await reloadAll();
+    busy.delete(project.id);
+    renderViews();
+    if (failure) {
+      message.show(failure.message, true);
+    }
+  }
+
+  // Liste und Kundenansicht neu zeichnen und die Sperren auf den neuen Stand bringen.
+  function renderViews() {
+    if (loaded) {
+      renderProjectList();
+      renderCustomerGroups();
+    }
+    updateLocks();
   }
 
   function renderProjectList() {
@@ -451,24 +615,20 @@ export function render(panel) {
           name: `status_${project.id}`,
           class: "projects-status-select",
           "aria-label": `Status für ${project.name}`,
+          "data-project": project.id,
           onchange: async (event) => {
-            message.clear();
-            try {
-              await sendJson("PATCH", `/api/projects/${project.id}/status`, {
-                version: project.version,
-                status: event.target.value,
-              });
-              message.show(
-                `Status von „${project.name}“ auf „${STATUS_LABEL[event.target.value]}“ gesetzt.`,
-              );
-              await reloadAll();
-              // Die Liste ist neu aufgebaut: Wer mit der Tastatur arbeitet, bleibt am Feld.
-              document.getElementById(`projects-status-${project.id}`)?.focus();
-            } catch (error) {
-              // Neu laden holt den aktuellen Stand samt Version, danach kommt die Meldung.
-              event.target.value = project.status;
-              await reloadAll();
-              message.show(error.message, true);
+            const status = event.target.value;
+            await changeFromList(
+              project,
+              () =>
+                sendJson("PATCH", `/api/projects/${project.id}/status`, {
+                  version: project.version,
+                  status,
+                }),
+              `Status von „${project.name}“ auf „${STATUS_LABEL[status]}“ gesetzt.`,
+            );
+            // Die Liste ist neu aufgebaut: Wer mit der Tastatur arbeitet, bleibt am Feld.
+            if (document.activeElement === document.body) {
               document.getElementById(`projects-status-${project.id}`)?.focus();
             }
           },
@@ -481,10 +641,12 @@ export function render(panel) {
         "button",
         {
           type: "button",
+          id: `projects-edit-${project.id}`,
           class: "button-quiet",
           "aria-label": `Bearbeiten: ${project.name}`,
+          "data-project": project.id,
           "data-edit": project.id,
-          onclick: () => openForm(project),
+          onclick: () => requestForm(project),
         },
         "Bearbeiten",
       );
@@ -495,25 +657,23 @@ export function render(panel) {
           id: `projects-archive-${project.id}`,
           class: "button-quiet",
           "aria-label": `${project.archived ? "Wiederherstellen" : "Archivieren"}: ${project.name}`,
+          "data-project": project.id,
           onclick: async () => {
-            message.clear();
             const nextArchived = !project.archived;
-            try {
-              await sendJson("POST", `/api/projects/${project.id}/archive`, {
-                version: project.version,
-                archived: nextArchived,
-              });
-              message.show(
-                nextArchived
-                  ? `Projekt „${project.name}“ archiviert.`
-                  : `Projekt „${project.name}“ wiederhergestellt.`,
-              );
-              await reloadAll();
-            } catch (error) {
-              await reloadAll();
-              message.show(error.message, true);
+            await changeFromList(
+              project,
+              () =>
+                sendJson("POST", `/api/projects/${project.id}/archive`, {
+                  version: project.version,
+                  archived: nextArchived,
+                }),
+              nextArchived
+                ? `Projekt „${project.name}“ archiviert.`
+                : `Projekt „${project.name}“ wiederhergestellt.`,
+            );
+            if (document.activeElement === document.body) {
+              focusArchiveButton(project.id, index);
             }
-            focusArchiveButton(project.id, index);
           },
         },
         project.archived ? "Wiederherstellen" : "Archivieren",
@@ -549,7 +709,13 @@ export function render(panel) {
       list.append(item);
     }
 
+    // Baut ein Neuladen die Liste um, bleibt der Tastaturfokus am selben Element.
+    const focusedId = listArea.contains(document.activeElement) ? document.activeElement.id : "";
     listArea.replaceChildren(list);
+    updateLocks();
+    if (focusedId) {
+      document.getElementById(focusedId)?.focus();
+    }
   }
 
   // Die Liste ist neu aufgebaut: Der Fokus geht an denselben Knopf zurück. Ist das Projekt aus
@@ -589,8 +755,9 @@ export function render(panel) {
             type: "button",
             class: "button-quiet",
             "aria-label": `Bearbeiten: ${project.name}`,
+            "data-project": project.id,
             "data-edit": project.id,
-            onclick: () => openForm(project),
+            onclick: () => requestForm(project),
           },
           "Bearbeiten",
         );
@@ -603,6 +770,7 @@ export function render(panel) {
     });
 
     customerArea.replaceChildren(el("div", { class: "projects-group-list" }, ...cards));
+    updateLocks();
   }
 
   function updateViewVisibility() {
@@ -714,8 +882,10 @@ export function render(panel) {
 
   // --- Ereignisse ---
 
-  newButton.addEventListener("click", () => openForm(null));
-  cancelButton.addEventListener("click", closeForm);
+  newButton.addEventListener("click", () => requestForm(null));
+  cancelButton.addEventListener("click", requestClose);
+  keepButton.addEventListener("click", () => discardDialog.close("keep"));
+  discardButton.addEventListener("click", () => discardDialog.close("discard"));
 
   customerSelect.addEventListener("change", updateSaveButton);
   customerIdInput.addEventListener("input", () => {
@@ -732,7 +902,10 @@ export function render(panel) {
   });
   nameInput.addEventListener("input", updateSaveButton);
   startInput.addEventListener("input", syncEndDate);
-  durationInput.addEventListener("input", syncEndDate);
+  durationInput.addEventListener("input", () => {
+    durationEmptiedByEnd = false;
+    syncEndDate();
+  });
   endInput.addEventListener("change", syncDuration);
   for (const input of [startInput, durationInput, endInput]) {
     input.addEventListener("change", checkSchedule);
@@ -743,6 +916,9 @@ export function render(panel) {
   window.addEventListener("hashchange", () => {
     if (window.location.hash === `#${id}`) {
       reloadAll();
+    } else if (discardDialog.open) {
+      // Im verborgenen Reiter wäre die Rückfrage unsichtbar, die Seite aber gesperrt.
+      discardDialog.close("keep");
     }
   });
   document.addEventListener("visibilitychange", () => {
@@ -766,7 +942,7 @@ export function render(panel) {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (saving) {
+    if (saving || busy.has(editingProject?.id)) {
       return;
     }
     formMessage.clear();
@@ -797,10 +973,15 @@ export function render(panel) {
       payload.customer_name = customerNameInput.value.trim();
     }
 
-    // Solange gespeichert wird, ist der Knopf gesperrt – ein Doppelklick legt nichts doppelt an.
+    // Solange gespeichert wird, sind die Knöpfe gesperrt – ein Doppelklick legt nichts doppelt
+    // an, und das Formular lässt sich nicht nebenbei schließen oder wechseln.
     const editing = editingProject;
     saving = true;
-    updateSaveButton();
+    if (editing) {
+      busy.add(editing.id);
+    }
+    updateLocks();
+    let failure = null;
     try {
       const saved = editing
         ? await sendJson("PATCH", `/api/projects/${editing.id}`, {
@@ -808,35 +989,50 @@ export function render(panel) {
             ...payload,
           })
         : await sendJson("POST", "/api/projects", payload);
-      closeForm();
-      message.show(`Projekt „${saved.name}“ wurde ${editing ? "gespeichert" : "angelegt"}.`);
-      await reloadAll();
+      if (editing) {
+        takeOver(saved, editing.version);
+      }
+      hideForm();
+      message.show(
+        editing
+          ? `Projekt „${saved.name}“ (Nr. ${saved.id}) wurde gespeichert.`
+          : `Projekt „${saved.name}“ wurde angelegt. Projektnummer zum Buchen: ${saved.id}.`,
+      );
+    } catch (error) {
+      failure = error;
+    }
+    // Auch nach einem Fehler: Die Eingaben bleiben im Formular, die Liste zeigt den neuen Stand.
+    await reloadAll();
+    // Hat jemand anderes gespeichert, gilt im Formular noch die alte Version: Erneutes
+    // Speichern würde wieder abgelehnt. Dann sagt die Meldung, wie es weitergeht.
+    // Gefragt wird das Projekt selbst: In der gefilterten Liste kann es inzwischen fehlen.
+    const current =
+      failure && editing && (await getJson(`/api/projects/${editing.id}`).catch(() => null));
+    saving = false;
+    busy.delete(editing?.id);
+    renderViews();
+
+    if (!failure) {
       if (editing) {
         focusEditButton(editing.id);
+      } else {
+        newButton.focus();
       }
-    } catch (error) {
-      // Die Eingaben bleiben im Formular stehen; die Liste darunter zeigt den neuen Stand.
-      await reloadAll();
-      // Hat jemand anderes gespeichert, gilt im Formular noch die alte Version: Erneutes
-      // Speichern würde wieder abgelehnt. Dann sagt die Meldung, wie es weitergeht.
-      // Gefragt wird das Projekt selbst: In der gefilterten Liste kann es inzwischen fehlen.
-      const current = editing && (await getJson(`/api/projects/${editing.id}`).catch(() => null));
-      const outdated = current && current.version !== editing.version;
-      formMessage.show(
-        outdated
-          ? `${error.message} Dazu beim Projekt noch einmal „Bearbeiten“ wählen – ` +
-              "dann zeigt das Formular den neuen Stand." +
-              (projects.some((p) => p.id === editing.id)
-                ? ""
-                : " Das Projekt steht gerade nicht in der Liste: Suche, Filter und " +
-                  "„Archivierte anzeigen“ prüfen.")
-          : error.message,
-        true,
-      );
-    } finally {
-      saving = false;
-      updateSaveButton();
+      return;
     }
+    const outdated = current && current.version !== editing.version;
+    formMessage.show(
+      outdated
+        ? `${failure.message} Dazu beim Projekt noch einmal „Bearbeiten“ wählen – ` +
+            "dann zeigt das Formular den neuen Stand. Eigene Eingaben vorher kopieren: " +
+            "Sie werden dabei nach einer Rückfrage verworfen." +
+            (projects.some((p) => p.id === editing.id)
+              ? ""
+              : " Das Projekt steht gerade nicht in der Liste: Suche, Filter und " +
+                "„Archivierte anzeigen“ prüfen.")
+        : failure.message,
+      true,
+    );
   });
 
   updateViewVisibility();

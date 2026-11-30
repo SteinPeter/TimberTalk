@@ -40,6 +40,9 @@ def test_beispielbetrieb_hat_alles_zum_ausprobieren(session: Session, today: dat
     by_name = {p.name: p for p in projects.list_projects(session)}
     assert set(by_name) == {"Carport", "Dachsanierung", "Dachgaube"}
     assert by_name["Carport"].customer_name == "Familie Berger"
+    # Die Projektnummern richten sich nach dem Tag, an dem der Beispielbetrieb entsteht.
+    first = today.year * 10_000 + 1
+    assert sorted(p.id for p in by_name.values()) == [first, first + 1, first + 2]
     assert materials.project_costs(session, by_name["Carport"].id).total_net > 0
     booked = hours.list_hours(
         session, monday - timedelta(days=7), monday + timedelta(days=6), chef.id, True

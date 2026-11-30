@@ -1,0 +1,3 @@
+| Datum | Modell | Aufgabe |
+| --- | --- | --- |
+| 2026-11-30 | Sonnet 5.5 | F3 „Projekte“ nach den Rückmeldungen aus PR #9 überarbeitet. Erste Runde: `main` eingearbeitet, Recht `projects.manage` und `summary` (F10, F11), ein Name je Kundennummer, keine neuen Projekte für archivierte Kunden, Versionsnummer, Kunden-Baustein `customer-projects.js`, gemeinsame Helfer, `projects.css` (siehe Eintrag vom 25.11.) in `style.css` überführt, Beispielprojekte. Zweite Runde: automatische Projektnummer nach Geschäftsjahr, Sperren während laufender Änderungen, offenes Formular bleibt nach eigenem Statuswechsel gültig, Rückfrage vor dem Verwerfen, Ende leeren, Längengrenzen. Jeweils mit Tests, Steckbrief und Handbuch; Oberfläche mit `apple-design` durchgesehen |

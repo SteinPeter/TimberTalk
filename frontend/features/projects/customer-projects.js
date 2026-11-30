@@ -43,12 +43,14 @@ export function formatRange(project) {
   return "–";
 }
 
-// Der Projektname, bei archivierten Projekten mit dem Wort „Archiviert“ dahinter.
+// Projektname und Projektnummer (die braucht man zum Buchen), bei archivierten Projekten mit dem
+// Wort „Archiviert“ dahinter.
 export function projectTitle(project) {
   const wrap = el(
     "div",
     { class: "projects-title-wrap" },
     el("span", { class: "projects-name" }, project.name),
+    el("span", { class: "projects-number" }, `Nr. ${project.id}`),
   );
   if (project.archived) {
     wrap.append(el("span", { class: "projects-badge" }, "Archiviert"));

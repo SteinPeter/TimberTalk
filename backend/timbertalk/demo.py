@@ -158,6 +158,7 @@ def seed(session: Session, today: date | None = None) -> bool:
             status=status,
             start_date=day(start),
             duration_days=days,
+            today=today,
         ).id
 
     carport = project(1, "Berger", "Carport", "Potsdam, Lindenstraße 4", "in_arbeit", 0, 10)

@@ -210,7 +210,7 @@ _UPDATE_FIELD_MAP = {
             "daten": {
                 "treffer": [
                     {
-                        "projekt_id": 1,
+                        "projekt_id": 20260001,
                         "name": "Carport",
                         "kunde": "Berger",
                         "baustelle_ort": "Potsdam",
@@ -318,7 +318,7 @@ def projekt_anlegen(
     },
     schema_aus={"type": "object", "properties": {}},
     beispiel={
-        "args": {"projekt_id": 1, "felder": {"baustelle_ort": "Werder"}},
+        "args": {"projekt_id": 20260001, "felder": {"baustelle_ort": "Werder"}},
         "ergebnis": {"status": "ok", "entwurf_id": 1},
     },
 )
@@ -349,7 +349,7 @@ def projekt_aendern(session: Session, projekt_id: int, felder: dict[str, Any]) -
     },
     schema_aus={"type": "object", "properties": {}},
     beispiel={
-        "args": {"projekt_id": 1, "status": "in_arbeit"},
+        "args": {"projekt_id": 20260001, "status": "in_arbeit"},
         "ergebnis": {"status": "ok", "entwurf_id": 1},
     },
 )
@@ -374,7 +374,7 @@ def projekt_status_setzen(session: Session, projekt_id: int, status: str) -> dic
     },
     schema_aus={"type": "object", "properties": {}},
     beispiel={
-        "args": {"projekt_id": 1},
+        "args": {"projekt_id": 20260001},
         "ergebnis": {"status": "ok", "entwurf_id": 1},
     },
 )

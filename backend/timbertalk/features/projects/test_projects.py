@@ -7,17 +7,31 @@
 # Tests nicht davon ab, wie weit F2 gerade ist. Das Zusammenspiel mit dem echten F2 prüft
 # `test_zusammen_mit_dem_echten_f2`.
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, SQLModel, create_engine
 
 from timbertalk.features.audit import service as audit_service
 from timbertalk.features.customers import service as customers_service
 from timbertalk.features.projects import service, tools
-from timbertalk.features.projects.models import PROJECT_STATUSES
+from timbertalk.features.projects.models import (
+    LONG_TEXT,
+    PROJECT_STATUSES,
+    SHORT_TEXT,
+    Project,
+    ProjectDraft,
+)
+
+# Der Tag des Anlegens in den Beispieldaten und damit die erste Projektnummer. So hängen Tests
+# und Werkzeug-Beispiele nicht vom heutigen Datum ab.
+TODAY = date(2026, 11, 25)
+FIRST = 20260001
 
 
 @pytest.fixture(autouse=True)
@@ -41,6 +55,7 @@ def seed_example_data(session: Session) -> None:
         status="geplant",
         start_date=date(2026, 12, 1),
         duration_days=4,
+        today=TODAY,
     )
 
 
@@ -84,9 +99,10 @@ def test_projekt_anlegen_und_enddatum_berechnen(session: Session) -> None:
         start_date=date(2026, 12, 1),
         duration_days=4,
         notes="Zufahrt über Gartenstraße",
+        today=TODAY,
     )
 
-    assert created.id == 1
+    assert created.id == FIRST
     assert created.customer_id == 4
     assert created.customer_name == "Holzbau Berger"
     assert created.name == "Carport"
@@ -188,9 +204,9 @@ def test_projekt_suchen_aendern_und_archivieren(session: Session) -> None:
 def test_s03_get_project_und_get_customer_ohne_f2(session: Session) -> None:
     seed_example_data(session)
 
-    project = service.get_project(session, 1)
+    project = service.get_project(session, FIRST)
     assert project is not None
-    assert project.id == 1
+    assert project.id == FIRST
     assert project.name == "Carport"
     assert project.customer_id == 4
     assert project.baustelle == "Potsdam"
@@ -387,7 +403,7 @@ def test_werkzeuge_rueckfragen_fehler_und_trefferlimit(
 
     # Leeres felder-Dict → Rückfrage
     seed_example_data(session)
-    empty_fields = tools.call_tool(session, "projekt_aendern", {"projekt_id": 1, "felder": {}})
+    empty_fields = tools.call_tool(session, "projekt_aendern", {"projekt_id": FIRST, "felder": {}})
     assert empty_fields["status"] == "rueckfrage"
     assert empty_fields["rueckfrage"]["feld"] == "felder"
 
@@ -441,9 +457,9 @@ def test_jedes_beispiel_passt_zu_den_schemata(session: Session, tool_name: str) 
         ("projekt_suchen", {"unbekannt": 1}, "unbekannt"),
         ("projekt_anlegen", {"kunde_id": "4", "name": "Carport"}, "kunde_id"),
         ("projekt_anlegen", {"kunde_id": 4, "name": "C", "dauer_tage": True}, "dauer_tage"),
-        ("projekt_aendern", {"projekt_id": 1, "felder": "Werder"}, "felder"),
-        ("projekt_aendern", {"projekt_id": 1, "felder": {"farbe": "rot"}}, "felder.farbe"),
-        ("projekt_aendern", {"projekt_id": 1, "felder": {"start": 5}}, "felder.start"),
+        ("projekt_aendern", {"projekt_id": FIRST, "felder": "Werder"}, "felder"),
+        ("projekt_aendern", {"projekt_id": FIRST, "felder": {"farbe": "rot"}}, "felder.farbe"),
+        ("projekt_aendern", {"projekt_id": FIRST, "felder": {"start": 5}}, "felder.start"),
     ],
 )
 def test_werkzeug_nennt_bei_schemaverstoss_das_feld(
@@ -480,7 +496,7 @@ def test_werkzeug_freiwillige_angabe_null_und_datumsformat(session: Session) -> 
 def _carport(session: Session):
     """Ein Projekt vom 01.12. bis 04.12. (4 Tage)."""
     seed_example_data(session)
-    return service.get_project(session, 1)
+    return service.get_project(session, FIRST)
 
 
 @pytest.mark.parametrize(
@@ -679,8 +695,8 @@ def test_api_ohne_anmeldung(anonymous_client: TestClient) -> None:
 
 
 def test_aenderungen_stehen_im_protokoll(client: TestClient, session: Session) -> None:
-    url = "/api/projects/1"
-    client.post("/api/projects", json={"customer_id": 4, "name": "Carport"})
+    created = client.post("/api/projects", json={"customer_id": 4, "name": "Carport"}).json()
+    url = f"/api/projects/{created['id']}"
     client.patch(url, json={"version": 1, "name": "Gaube"})
     client.patch(f"{url}/status", json={"version": 2, "status": "geplant"})
     client.post(f"{url}/archive", json={"version": 3})
@@ -772,3 +788,180 @@ def test_zusammen_mit_dem_echten_f2(session: Session, monkeypatch: pytest.Monkey
     with pytest.raises(ValueError, match="archiviert"):
         service.create_project(session, customer_id=customer.id, name="Gaube")
     assert service.get_project(session, created.id).customer_name == customer.name  # type: ignore[union-attr]
+
+
+# --- Projektnummern --------------------------------------------------------------
+
+
+def _create(session: Session, today: date = TODAY, **fields):
+    """Legt ein Projekt für Kunde 4 an; nur die Nummer interessiert."""
+    return service.create_project(session, customer_id=4, name="Dach", today=today, **fields)
+
+
+def test_erste_nummer_und_weiterzaehlen(session: Session) -> None:
+    assert [_create(session).id for _ in range(3)] == [FIRST, FIRST + 1, FIRST + 2]
+
+
+def test_neues_geschaeftsjahr_beginnt_wieder_bei_eins(session: Session) -> None:
+    # Es zählt der Tag des Anlegens, nicht der geplante Beginn.
+    assert _create(session, date(2026, 12, 31), start_date=date(2027, 3, 1)).id == 20260001
+    assert _create(session, date(2027, 1, 1), start_date=date(2026, 3, 1)).id == 20270001
+    assert _create(session, date(2027, 1, 2)).id == 20270002
+    assert _create(session, date(2026, 12, 31)).id == 20260002
+
+
+def test_beginn_des_geschaeftsjahres_ist_einstellbar(
+    session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(service, "FISCAL_YEAR_START_MONTH", 7)
+    assert _create(session, date(2027, 6, 30)).id == 20260001
+    assert _create(session, date(2027, 7, 1)).id == 20270001
+
+
+def test_ohne_datum_gilt_heute(session: Session) -> None:
+    created = service.create_project(session, customer_id=4, name="Dach")
+    assert created.id // 10_000 == date.today().year
+
+
+def test_archivierte_projekte_zaehlen_mit(session: Session) -> None:
+    _create(session)
+    last = _create(session)
+    service.archive_project(session, last.id)
+    assert _create(session).id == last.id + 1
+
+
+def test_alte_kleine_nummern_und_volles_jahr(session: Session) -> None:
+    # Ein Projekt aus der Zeit vor der Jahresnummer stört nicht.
+    session.add(Project(id=17, customer_id=4, name="Alt"))
+    session.commit()
+    assert _create(session).id == FIRST
+
+    session.add(Project(id=20269999, customer_id=4, name="Letztes"))
+    session.commit()
+    with pytest.raises(ValueError, match="alle Projektnummern vergeben"):
+        _create(session)
+    assert _create(session, date(2027, 1, 1)).id == 20270001
+
+
+def test_nummer_laesst_sich_nicht_von_hand_setzen(client: TestClient) -> None:
+    body = {"customer_id": 4, "name": "Carport", "id": 17}
+    created = client.post("/api/projects", json=body).json()
+    assert created["id"] // 10_000 == date.today().year
+
+    url = f"/api/projects/{created['id']}"
+    patched = client.patch(url, json={"version": 1, "name": "Gaube", "id": 17})
+    assert patched.json()["id"] == created["id"]
+    assert client.get("/api/projects/17").status_code == 404
+
+
+def _stale_number_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Spielt gleichzeitiges Anlegen nach: Der erste Versuch bekommt eine vergebene Nummer."""
+    real = service._next_project_number
+    stale = [FIRST]
+    monkeypatch.setattr(
+        service,
+        "_next_project_number",
+        lambda session, today: stale.pop() if stale else real(session, today),
+    )
+
+
+def test_vergebene_nummer_wird_uebersprungen(
+    session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = _create(session, notes="zuerst")
+    _stale_number_once(monkeypatch)
+    second = _create(session)
+    assert (first.id, second.id) == (FIRST, FIRST + 1)
+    assert service.get_project(session, FIRST).notes == "zuerst"  # type: ignore[union-attr]
+
+
+def test_wirklich_gleichzeitiges_anlegen(tmp_path: Path) -> None:
+    """Mehrere Verbindungen auf eine Datei legen im selben Augenblick an."""
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'gleichzeitig.db'}", connect_args={"check_same_thread": False}
+    )
+    SQLModel.metadata.create_all(engine)
+    people = 8
+    start = Barrier(people)
+
+    def create(_: int) -> int:
+        with Session(engine) as own_session:
+            start.wait()
+            return _create(own_session).id
+
+    with ThreadPoolExecutor(max_workers=people) as pool:
+        numbers = list(pool.map(create, range(people)))
+    engine.dispose()
+    assert sorted(numbers) == list(range(FIRST, FIRST + people))
+
+
+def test_nummer_entsteht_erst_beim_bestaetigen(session: Session) -> None:
+    rejected = service.create_project_draft(session, customer_id=4, name="Verworfen")
+    kept = service.create_project_draft(session, customer_id=4, name="Gaube")
+    assert service.list_projects(session) == []
+
+    service.reject_draft(session, rejected)
+    # Zwischen Entwurf und Bestätigung vergeht der Jahreswechsel.
+    created = service.confirm_draft(session, kept, today=date(2027, 1, 4))
+    assert created.id == 20270001  # keine Lücke durch den verworfenen Entwurf
+
+
+def test_entwurf_bleibt_bei_vergebener_nummer_in_der_sitzung(
+    session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _create(session)
+    draft_id = service.create_project_draft(session, customer_id=4, name="Gaube")
+    _stale_number_once(monkeypatch)
+
+    created = service.confirm_draft(session, draft_id, today=TODAY)
+
+    assert created.id == FIRST + 1
+    draft = session.get(ProjectDraft, draft_id)
+    assert (draft.status, draft.project_id) == ("confirmed", created.id)  # type: ignore[union-attr]
+    with pytest.raises(ValueError, match="bereits abgeschlossen"):
+        service.confirm_draft(session, draft_id)
+    assert len(service.list_projects(session)) == 2
+
+
+# --- Längengrenzen ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("field", "limit"),
+    [
+        ("name", SHORT_TEXT),
+        ("baustelle", SHORT_TEXT),
+        ("customer_name", SHORT_TEXT),
+        ("notes", LONG_TEXT),
+    ],
+)
+def test_zu_lange_texte_werden_abgelehnt(
+    session: Session,
+    client: TestClient,
+    field: str,
+    limit: int,
+) -> None:
+    fields = {"customer_id": 4, "name": "Carport", field: "x" * limit}
+    created = client.post("/api/projects", json=fields)
+    assert created.status_code == 201
+
+    too_long = {**fields, field: "x" * (limit + 1)}
+    assert client.post("/api/projects", json=too_long).status_code == 422
+    url = f"/api/projects/{created.json()['id']}"
+    patch = {"version": 1, field: "x" * (limit + 1)}
+    assert client.patch(url, json=patch).status_code == 422
+    # Auch ohne API, also für Werkzeuge und andere Features.
+    with pytest.raises(ValueError, match=f"höchstens {limit} Zeichen"):
+        service.create_project(session, **too_long)
+    with pytest.raises(ValueError, match=f"höchstens {limit} Zeichen"):
+        service.update_project(session, created.json()["id"], {field: "x" * (limit + 1)})
+
+
+def test_werkzeug_meldet_zu_langen_text(session: Session) -> None:
+    args = {"kunde_id": 4, "name": "x" * (SHORT_TEXT + 1)}
+    result = tools.call_tool(session, "projekt_anlegen", args)
+    assert result["status"] == "fehler"
+    assert "höchstens" in result["fehler"]["meldung"]

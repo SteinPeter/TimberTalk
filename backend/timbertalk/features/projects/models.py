@@ -27,6 +27,10 @@ DRAFT_STATUS_OPEN = "draft"
 DRAFT_STATUS_CONFIRMED = "confirmed"
 DRAFT_STATUS_REJECTED = "rejected"
 
+# Höchstlängen der Textfelder, damit niemand beliebig lange Texte speichert (wie bei den Kunden).
+SHORT_TEXT = 200  # Projektname, Baustelle, Kundenname
+LONG_TEXT = 2000  # Notiz
+
 
 # --- Tabellen -------------------------------------------------------------------
 
@@ -36,6 +40,7 @@ class Project(SQLModel, table=True):
 
     __tablename__ = "projects_project"
 
+    # Die Projektnummer, z. B. 20260001. Vergeben wird sie in service.py, nie von Hand.
     id: int | None = Field(default=None, primary_key=True)
     customer_id: int = Field(index=True)  # Pflichtfeld: Verweis auf den Kunden (F2)
     customer_name: str = ""  # Anzeigename des Kunden, falls F2 noch nicht aktiv ist
@@ -115,14 +120,14 @@ class ProjectCreate(SQLModel):
     """Eingabe: ein neues Projekt anlegen."""
 
     customer_id: int
-    name: str
-    baustelle: str = ""
+    name: str = Field(max_length=SHORT_TEXT)
+    baustelle: str = Field(default="", max_length=SHORT_TEXT)
     status: str = STATUS_ANGEFRAGT
     start_date: date | None = None
     duration_days: int | None = None
     end_date: date | None = None
-    notes: str = ""
-    customer_name: str = ""
+    notes: str = Field(default="", max_length=LONG_TEXT)
+    customer_name: str = Field(default="", max_length=SHORT_TEXT)
 
 
 class ProjectUpdate(SQLModel):
@@ -130,14 +135,14 @@ class ProjectUpdate(SQLModel):
 
     version: int  # die Version, die beim Ändern angezeigt wurde
     customer_id: int | None = None
-    name: str | None = None
-    baustelle: str | None = None
+    name: str | None = Field(default=None, max_length=SHORT_TEXT)
+    baustelle: str | None = Field(default=None, max_length=SHORT_TEXT)
     status: str | None = None
     start_date: date | None = None
     duration_days: int | None = None
     end_date: date | None = None
-    notes: str | None = None
-    customer_name: str | None = None
+    notes: str | None = Field(default=None, max_length=LONG_TEXT)
+    customer_name: str | None = Field(default=None, max_length=SHORT_TEXT)
     archived: bool | None = None
 
 

@@ -7,14 +7,17 @@ import json
 from datetime import date, timedelta
 from typing import Any
 
-from sqlmodel import Session, select, update
+from sqlalchemy.dialects.sqlite import insert
+from sqlmodel import Session, func, select, update
 
 from timbertalk.features.customers import service as customers_service
 from timbertalk.features.projects.models import (
     DRAFT_STATUS_CONFIRMED,
     DRAFT_STATUS_OPEN,
     DRAFT_STATUS_REJECTED,
+    LONG_TEXT,
     PROJECT_STATUSES,
+    SHORT_TEXT,
     STATUS_ANGEFRAGT,
     STATUS_IN_ARBEIT,
     CustomerInfo,
@@ -31,6 +34,13 @@ MAX_SEARCH_RESULTS = 10
 MAX_DURATION_DAYS = 3650
 # Größte Nummer, die SQLite speichern kann. Größere Zahlen führen sonst zum Absturz.
 MAX_ID = 2**63 - 1
+
+# Monat, in dem das Geschäftsjahr beginnt (1 = Januar).
+FISCAL_YEAR_START_MONTH = 1
+# Die Projektnummer ist das Geschäftsjahr mit vier laufenden Stellen: 20260001 bis 20269999.
+NUMBERS_PER_YEAR = 9999
+# So oft wird eine neue Nummer versucht, wenn gleichzeitig angelegt wird.
+_NUMBER_ATTEMPTS = 100
 
 # Felder, die `update_project` und `update_project_draft` annehmen.
 _UPDATE_FIELDS = {
@@ -79,19 +89,25 @@ def _require_id(value: Any, label: str) -> int:
 
 
 def _require_text(value: Any, label: str) -> str:
-    """Prüft, dass ein Pflichttext nicht leer ist, und entfernt Ränder."""
+    """Prüft, dass ein Pflichttext nicht leer und nicht zu lang ist, und entfernt Ränder."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} darf nicht leer sein.")
-    return value.strip()
+    return _clean_text(value, label)
 
 
-def _clean_text(value: Any) -> str:
-    """Säubert einen optionalen Text."""
+def _clean_text(value: Any, label: str, max_length: int = SHORT_TEXT) -> str:
+    """Säubert einen optionalen Text und prüft seine Länge.
+
+    Die Länge wird auch hier geprüft, weil Werkzeuge und Entwürfe nicht über die API kommen.
+    """
     if value is None:
         return ""
     if not isinstance(value, str):
-        raise ValueError("Textangabe erwartet.")
-    return value.strip()
+        raise ValueError(f"{label}: Textangabe erwartet.")
+    cleaned = value.strip()
+    if len(cleaned) > max_length:
+        raise ValueError(f"{label} darf höchstens {max_length} Zeichen lang sein.")
+    return cleaned
 
 
 def _require_status(value: Any) -> str:
@@ -203,7 +219,7 @@ def _transition_customer_name(
     Ist die Nummer schon unter einem anderen Namen bekannt, wird abgelehnt – so hängt ein
     Tippfehler in der Nummer das Projekt nicht still an einen fremden Kunden.
     """
-    cleaned = _clean_text(name)
+    cleaned = _clean_text(name, "Kundenname")
     if cleaned == _placeholder_name(customer_id):
         cleaned = ""
     known = _stored_customer_names(session, except_project).get(customer_id, "")
@@ -444,6 +460,46 @@ def list_customer_projects(
     return result
 
 
+# --- Projektnummern -------------------------------------------------------------
+
+
+def _next_project_number(session: Session, today: date) -> int:
+    """Die nächste freie Projektnummer im Geschäftsjahr von `today`, z. B. 20260002.
+
+    Das Geschäftsjahr heißt nach dem Kalenderjahr, in dem es beginnt. Es zählt die höchste
+    vergebene Nummer, auch von archivierten Projekten – keine Nummer wird zweimal vergeben.
+    """
+    year = today.year if today.month >= FISCAL_YEAR_START_MONTH else today.year - 1
+    first = year * 10_000 + 1
+    last = year * 10_000 + NUMBERS_PER_YEAR
+    statement = select(func.max(Project.id)).where(Project.id >= first, Project.id <= last)
+    highest = session.exec(statement).one()
+    if highest is None:
+        return first
+    if highest >= last:
+        raise ValueError(f"Für das Geschäftsjahr {year} sind alle Projektnummern vergeben.")
+    return highest + 1
+
+
+def _insert_with_next_number(session: Session, project: Project, today: date) -> int:
+    """Schreibt das neue Projekt unter der nächsten freien Nummer (noch ohne commit).
+
+    Legt gerade jemand anderes an und nimmt dieselbe Nummer, schreibt „ON CONFLICT DO NOTHING“
+    nichts, und es wird die nächste versucht. Weil dabei weder ein Fehler noch ein rollback
+    entsteht, bleibt der in `confirm_draft()` abgeschlossene Entwurf in der Sitzung erhalten.
+    """
+    for _ in range(_NUMBER_ATTEMPTS):
+        number = _next_project_number(session, today)
+        statement = (
+            insert(Project)
+            .values(**project.model_dump(exclude={"id"}), id=number)
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+        if session.exec(statement).rowcount == 1:
+            return number
+    raise ValueError("Es ließ sich keine Projektnummer vergeben. Bitte noch einmal versuchen.")
+
+
 # --- Projekte anlegen, ändern, Status setzen, archivieren -----------------------
 
 
@@ -459,13 +515,18 @@ def create_project(
     end_date: date | None = None,
     notes: str = "",
     customer_name: str = "",
+    today: date | None = None,
 ) -> ProjectInfo:
-    """Legt ein neues Projekt zu einem Kunden an. Ohne Kunde wird abgelehnt."""
+    """Legt ein neues Projekt zu einem Kunden an. Ohne Kunde wird abgelehnt.
+
+    Die Projektnummer richtet sich nach dem Tag des Anlegens (`today`, sonst heute), nicht nach
+    dem geplanten Beginn.
+    """
     cid, resolved_customer_name = _resolve_customer_for_write(session, customer_id, customer_name)
     cleaned_name = _require_text(name, "Projektname")
-    cleaned_site = _clean_text(baustelle)
+    cleaned_site = _clean_text(baustelle, "Baustelle")
     checked_status = _require_status(status)
-    cleaned_notes = _clean_text(notes)
+    cleaned_notes = _clean_text(notes, "Notiz", LONG_TEXT)
     start_date, duration_days, end_date = _validate_schedule(start_date, duration_days, end_date)
 
     project = Project(
@@ -480,10 +541,9 @@ def create_project(
         notes=cleaned_notes,
         archived=False,
     )
-    session.add(project)
+    number = _insert_with_next_number(session, project, today or date.today())
     session.commit()
-    session.refresh(project)
-    return _to_project_info(session, project)
+    return _to_project_info(session, _get_project_row(session, number))
 
 
 def _clean_changes(
@@ -523,11 +583,11 @@ def _clean_changes(
     if "name" in fields:
         changes["name"] = _require_text(fields["name"], "Projektname")
     if "baustelle" in fields:
-        changes["baustelle"] = _clean_text(fields["baustelle"])
+        changes["baustelle"] = _clean_text(fields["baustelle"], "Baustelle")
     if "status" in fields:
         changes["status"] = _require_status(fields["status"])
     if "notes" in fields:
-        changes["notes"] = _clean_text(fields["notes"])
+        changes["notes"] = _clean_text(fields["notes"], "Notiz", LONG_TEXT)
     if "archived" in fields:
         if not isinstance(fields["archived"], bool):
             raise ValueError("Archiviert muss wahr oder falsch sein.")
@@ -633,9 +693,9 @@ def create_project_draft(
     """Prüft alle Angaben und legt das neue Projekt als Entwurf an (S-09 / S-10)."""
     cid, _ = _resolve_customer_for_write(session, customer_id)
     cleaned_name = _require_text(name, "Projektname")
-    cleaned_site = _clean_text(baustelle)
+    cleaned_site = _clean_text(baustelle, "Baustelle")
     checked_status = _require_status(status)
-    cleaned_notes = _clean_text(notes)
+    cleaned_notes = _clean_text(notes, "Notiz", LONG_TEXT)
     start_date, duration_days, end_date = _validate_schedule(start_date, duration_days, end_date)
 
     payload = {
@@ -733,19 +793,20 @@ def _close_draft(session: Session, draft_id: int, new_status: str) -> ProjectDra
     return draft
 
 
-def confirm_draft(session: Session, draft_id: int) -> ProjectInfo:
+def confirm_draft(session: Session, draft_id: int, today: date | None = None) -> ProjectInfo:
     """Bestätigt einen offenen Entwurf und führt die gespeicherte Aktion aus (für F7).
 
     Aktion und Abschluss des Entwurfs werden gemeinsam gespeichert. Schlägt die Aktion fehl,
     bleibt der Entwurf offen. Wurde das Projekt seit dem Entwurf geändert, kommt
-    `OutdatedProjectError`.
+    `OutdatedProjectError`. Ein neues Projekt bekommt seine Nummer erst jetzt, mit dem Datum
+    `today` (sonst heute) – verworfene Entwürfe hinterlassen so keine Lücken.
     """
     draft = _close_draft(session, draft_id, DRAFT_STATUS_CONFIRMED)
     action, project_id, version = draft.action, draft.project_id, draft.project_version
     try:
         payload = _deserialize_payload(draft.payload_json)
         if action == "create":
-            result = create_project(session, **payload)
+            result = create_project(session, **payload, today=today)
             draft.project_id = result.id
             session.add(draft)
             session.commit()

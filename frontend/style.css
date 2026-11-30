@@ -2801,6 +2801,13 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+.projects-number {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .projects-meta {
   display: block;
   margin: 0;
@@ -2872,4 +2879,54 @@ textarea {
   gap: 0.5rem 1rem;
   padding: 0.65rem 0;
   border-top: 1px solid var(--line);
+}
+
+/* Rückfrage „Änderungen verwerfen?“ (apple-design: modality.md, alerts.md). */
+.projects-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.projects-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.projects-dialog p {
+  margin: 0;
+}
+
+.projects-dialog .form-actions {
+  justify-content: flex-end;
+}
+
+/* Auf schmalen Bildschirmen untereinander: Verwerfen oben, „Weiter bearbeiten“ unten
+   (apple-design: action-sheets.md › Best practices). */
+@media (max-width: 30rem) {
+  .projects-dialog .form-actions {
+    flex-direction: column-reverse;
+  }
+}
+
+/* Verwerfen löscht Eingaben, die niemand mehr zurückholen kann: Rot (zur Schrift hell 5,9:1,
+   dunkel 6,3:1). */
+.projects-discard {
+  --projects-danger: #b4382f;
+  background: var(--projects-danger);
+  border-color: var(--projects-danger);
+}
+
+@media (prefers-color-scheme: dark) {
+  .projects-discard {
+    --projects-danger: #f08a80;
+  }
 }

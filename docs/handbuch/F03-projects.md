@@ -60,13 +60,32 @@ Alle Tabellennamen beginnen mit `projects_`.
 
 | Tabelle | Spalten (wichtigste) | Verweist auf |
 | --- | --- | --- |
-| `projects_project` | `id`, `customer_id`, `customer_name`, `name`, `site_address`, `status`, `start_date`, `duration_days`, `end_date`, `notes`, `archived`, `version` | `customer_id` (logischer Verweis auf F2) |
+| `projects_project` | `id` (Projektnummer), `customer_id`, `customer_name`, `name`, `site_address`, `status`, `start_date`, `duration_days`, `end_date`, `notes`, `archived`, `version` | `customer_id` (logischer Verweis auf F2) |
 | `projects_draft` | `id`, `action`, `project_id`, `project_version`, `payload_json`, `status` | `projects_project` (optional bei `update`, `set_status`, `archive`) |
 
 - Erlaubte Statuswerte: `angefragt`, `geplant`, `in_arbeit`, `abgeschlossen`, `abgerechnet`.
 - Ohne Migrationen (`create_tables()` ändert bestehende Tabellen nicht): Wer einen früheren Stand
   dieses Features schon gestartet hat, dessen Tabellen fehlen `version` und `project_version`.
   Dann hilft, die Beispieldatenbank zu löschen oder die beiden `projects_`-Tabellen zu entfernen.
+
+## Projektnummern
+
+Die Nummer eines Projekts ist seine `id`: das Geschäftsjahr mit vier laufenden Stellen, z. B.
+`20260001`.
+
+- `_next_project_number()` nimmt die höchste Nummer des Geschäftsjahres plus 1, im neuen Jahr
+  wieder `0001`. Archivierte Projekte zählen mit; gelöscht wird nie, also kommt keine Nummer
+  zweimal. Nach `9999` Projekten in einem Jahr wird abgelehnt.
+- Das Geschäftsjahr beginnt im Monat `FISCAL_YEAR_START_MONTH` (Januar) und heißt nach dem
+  Kalenderjahr, in dem es beginnt.
+- Maßgeblich ist der Tag des Anlegens (`today` in `create_project()`, sonst heute), nicht der
+  geplante Beginn. Ein Entwurf bekommt seine Nummer erst in `confirm_draft()`.
+- Gleichzeitiges Anlegen: `_insert_with_next_number()` schreibt mit „ON CONFLICT DO NOTHING“.
+  Ist die Nummer gerade vergeben worden, passiert nichts, und die nächste wird versucht – ohne
+  `rollback()`, damit der Entwurf in der Sitzung erhalten bleibt. Dieser Befehl kommt aus
+  SQLAlchemy für SQLite.
+- Die API nimmt keine Nummer an: `ProjectCreate` und `ProjectUpdate` haben kein Feld `id`.
+- Projekte aus einem früheren Stand behalten ihre kleinen Nummern; neue zählen unabhängig davon.
 
 ## Zeitraum
 
@@ -77,7 +96,15 @@ Alle Tabellennamen beginnen mit `projects_`.
   Dauer rückt das Ende nach, bei neuem Ende und gleicher Dauer rückt die Dauer nach. Ein
   unverändert mitgeschicktes Feld zählt nicht – deshalb darf die Oberfläche immer alle Felder
   senden.
-- `projects.js` rechnet beim Ausfüllen genauso (`syncEndDate()`, `syncDuration()`).
+- `projects.js` rechnet beim Ausfüllen genauso (`syncEndDate()`, `syncDuration()`). Wird das
+  Ende geleert und ein Beginn steht da, leert der Reiter auch die Dauer – sonst rechnete der
+  Service das Ende wieder aus.
+
+## Längengrenzen
+
+Projektname, Baustelle und Kundenname dürfen `SHORT_TEXT` (200) Zeichen haben, die Notiz
+`LONG_TEXT` (2000). Geprüft wird in den Eingabeklassen (API: 422), noch einmal im Service (für
+Werkzeuge, Entwürfe und andere Features) und über `maxlength` in den Feldern des Reiters.
 
 ## Ändern ohne halbe Stände
 
@@ -96,10 +123,23 @@ Datenbankbefehl nur, wenn die Version noch stimmt (`UPDATE … WHERE version = �
 Im Service ist `expected_version` freiwillig: Wer ohne sie ruft, ändert den aktuellen Stand.
 
 Der Reiter lädt nach so einer Ablehnung neu und zeigt dann die Meldung. Im Formular bleiben die
-Eingaben stehen; erneutes „Bearbeiten“ zeigt den neuen Stand. Steht das Projekt wegen Suche,
-Filter oder Archiv nicht mehr in der Liste, sagt die Meldung das dazu.
+Eingaben stehen; erneutes „Bearbeiten“ zeigt den neuen Stand (nach einer Rückfrage). Steht das
+Projekt wegen Suche, Filter oder Archiv nicht mehr in der Liste, sagt die Meldung das dazu.
 
-Eine Fehlermeldung bleibt beim Scrollen oben sichtbar. Nach Statuswechsel, Archivieren und dem
+Damit man sich nicht selbst im Weg steht:
+
+- **Sperren:** Solange eine Änderung unterwegs ist (`busy`), sind Statusauswahl, „Archivieren“
+  und „Bearbeiten“ dieses Projekts gesperrt, ebenso „Speichern“, wenn es im Formular steht
+  (`updateLocks()`). Beim Speichern sind außerdem „Neues Projekt“, „Abbrechen“ und alle
+  „Bearbeiten“-Knöpfe gesperrt.
+- **Eigene Änderung:** `takeOver()` übernimmt die Antwort sofort in die Liste. Steht dasselbe
+  Projekt auf demselben Stand im Formular, bekommt auch das Formular die neue Version (und den
+  neuen Status). Beruht das Formular auf einem älteren Stand, bleibt es dabei, und Speichern wird
+  abgelehnt.
+- **Ungespeicherte Eingaben:** Weicht das Formular vom Stand beim Öffnen ab (`formValues()`),
+  fragt ein Dialog nach, bevor „Neues Projekt“, „Bearbeiten“ oder „Abbrechen“ es verwerfen.
+
+Eine Fehlermeldung in der Liste bleibt beim Scrollen oben sichtbar. Nach Statuswechsel, Archivieren und dem
 Formular geht der Tastaturfokus zurück an die Stelle in der Liste (`focusArchiveButton()`,
 `focusEditButton()`), weil die Liste dabei neu aufgebaut wird.
 
@@ -126,9 +166,10 @@ Neues Projekt im Reiter „Projekte“ anlegen:
 3. `require("projects.manage")` prüft das Recht; dann ruft `create_project()` in `api.py`
    `service.create_project()` auf (über `_run()`).
 4. Der Service prüft Kundennummer (über `customers/service.py`, sobald F2 aktiv ist), Name, Status
-   und Zeitraum, berechnet das Enddatum und speichert die Zeile in `projects_project`.
-5. Das neue `ProjectInfo` geht als JSON zurück. `projects.js` schließt das Formular, zeigt eine
-   Bestätigungsmeldung und lädt Liste sowie Kundenansicht neu.
+   und Zeitraum, berechnet das Enddatum, vergibt die Projektnummer und speichert die Zeile in
+   `projects_project`.
+5. Das neue `ProjectInfo` geht als JSON zurück. `projects.js` schließt das Formular, nennt in der
+   Bestätigungsmeldung die Projektnummer zum Buchen und lädt Liste sowie Kundenansicht neu.
 
 Derselbe Vorgang durch die KI: `call_tool(session, "projekt_anlegen", args)` in `tools.py` ruft
 `service.create_project_draft()` auf. Das Projekt landet zuerst in `projects_draft` und entsteht
@@ -181,7 +222,7 @@ Eine freiwillige Angabe mit dem Wert `null` gilt als nicht gemacht; innerhalb vo
 Ein Änderungsentwurf merkt sich die verlangten Änderungen und die Version des Projekts; das
 Enddatum wird erst beim Bestätigen berechnet. Wurde das Projekt inzwischen geändert, lehnt
 `confirm_draft()` ab (`OutdatedProjectError`) – der Entwurf bleibt offen und kann verworfen
-werden. `confirm_draft()` speichert Aktion und Abschluss gemeinsam. Ein Entwurf lässt sich nur
+werden. Ein neues Projekt bekommt seine Nummer erst beim Bestätigen. `confirm_draft()` speichert Aktion und Abschluss gemeinsam. Ein Entwurf lässt sich nur
 einmal abschließen; schlägt die Aktion fehl, bleibt er offen.
 
 ## Abhängigkeiten zu anderen Features
@@ -203,6 +244,7 @@ einmal abschließen; schlägt die Aktion fehl, bleibt er offen.
 | Begriff | Im Code |
 | --- | --- |
 | Projekt | `Project` (Tabelle `projects_project`), `ProjectInfo` (Antwort) |
+| Projektnummer | `id`, vergeben von `_insert_with_next_number()` |
 | Baustelle | `site_address` in der Tabelle, `baustelle` in `ProjectInfo` (nach S-03) |
 | Projektstatus | `PROJECT_STATUSES` (`angefragt`, `geplant`, `in_arbeit`, `abgeschlossen`, `abgerechnet`) |
 | Archivierung | `archived` (Flag statt Löschen) |

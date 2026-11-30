@@ -16,6 +16,10 @@ Dauer und Ende passen sich beim Ausfüllen gegenseitig an; ein widersprüchliche
 nicht gespeichert. Anlegen, ändern und archivieren darf nur, wer das Recht dafür hat (Admin,
 Chef, Meister, Verwaltung); Gesellen und Azubis sehen die Projekte. Hat inzwischen jemand anderes
 dasselbe Projekt geändert, sagt das Programm Bescheid, statt die Änderung still zu überschreiben.
+Jedes neue Projekt
+bekommt von selbst die nächste freie Projektnummer (Geschäftsjahr und laufende Nummer, z. B.
+20260001), unter der man Stunden, Material und Termine darauf bucht. Bevor Eingaben im Formular
+verloren gehen, fragt das Programm nach.
 Die KI kann dieselben Aktionen über fünf Werkzeuge ausführen; schreibende Werkzeuge legen zuerst
 einen Entwurf zur Bestätigung an.
 
@@ -42,12 +46,23 @@ Im Meeting wird genau das vorgeführt:
 6. **Rechte (F10):** Ohne das Recht `projects.manage` zeigt der Reiter keine Knöpfe zum Ändern,
    und die API lehnt Anlegen, Ändern, Statuswechsel und Archivieren mit 403 ab.
 7. **Kein stilles Überschreiben:** Zwei Browser öffnen dasselbe Projekt und speichern
-   nacheinander – die zweite Änderung wird mit einer verständlichen Meldung abgelehnt (409).
+   nacheinander – die zweite Änderung wird mit einer verständlichen Meldung abgelehnt (409). Wer
+   selbst bei offenem Formular den Status in der Liste ändert oder archiviert, kann danach
+   trotzdem speichern; bis die Antwort da ist, sind die Bedienelemente des Projekts gesperrt.
 8. **Kunden:** Für einen archivierten Kunden lässt sich kein neues Projekt anlegen und kein
    vorhandenes zu ihm verschieben. Ohne F2 wird abgelehnt, wenn zu einer bekannten Kundennummer
    ein anderer Name angegeben wird.
 9. **Protokoll (F11):** Jede Änderung steht mit lesbarem Namen im Änderungsprotokoll.
-10. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
+10. **Projektnummer:** Ein neues Projekt bekommt die nächste freie Nummer seines
+    Geschäftsjahres (`20260001`, `20260002`, …; ab Januar 2027 `20270001`). Es zählt der Tag des
+    Anlegens, bei KI-Entwürfen der Tag der Bestätigung. Archivierte Projekte zählen mit, keine
+    Nummer wird zweimal vergeben, auch nicht bei gleichzeitigem Anlegen. Von Hand eingeben oder
+    ändern lässt sie sich nicht; sie steht in der Liste, in „Nach Kunde“ und in der Meldung nach
+    dem Anlegen.
+11. **Eingaben schützen:** „Bearbeiten“, „Neues Projekt“ und „Abbrechen“ verwerfen ein geändertes
+    Formular erst nach Rückfrage. Wer das Ende leert, leert auch die Dauer. Texte haben
+    Höchstlängen (200 Zeichen, Notiz 2000).
+12. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## Nicht dabei
 
@@ -61,7 +76,8 @@ Im Meeting wird genau das vorgeführt:
   `customer-projects.js`, die Service-Funktionen `list_projects_for_customer()` und
   `list_customer_projects()` sowie die Ansicht „Nach Kunde“ im Reiter „Projekte“ bereit.
 - **Projektnummern in anderen Features prüfen:** Buchungen (F4, F5) und Termine (F8) speichern
-  weiterhin nur die Nummer; das ändern die Features selbst.
+  weiterhin nur die Nummer, auch eine frei eingetippte; das ändern die Features selbst. Neue
+  Projektnummern wie `20260001` treffen alte kleine Nummern nicht.
 - **Dashboard-Widget für Projekte:** Der Steckbrief F12 erwartet es von F3; es ist noch offen.
 - **Gemeinsamer Werkzeugkatalog (`@werkzeug`) und Bestätigungskarte:** Kommen mit AP-0.5 / F7
   (`drafts`). Bis dahin hat F3 einen eigenen kleinen Katalog `TOOLS` nach S-09 und eine eigene
@@ -83,6 +99,9 @@ Im Meeting wird genau das vorgeführt:
 - **Übergangs-Kopplung an F2 (`customers/service.py`):** F3 liest Kunden ausschließlich über
   `customers/service.py` (nie aus fremden Tabellen). Solange F2 noch leer ist, greift ein kleiner
   Übergangsweg, der automatisch verschwindet, sobald F2 `get_customer()` anbietet.
+- **Sprechende Projektnummer:** Die Nummer (`id`) ist eine ganze Zahl aus Geschäftsjahr und
+  vier laufenden Stellen. So sortiert sie sich zeitlich und passt in die Zahlenfelder der anderen
+  Features. Das Geschäftsjahr beginnt im Januar (`FISCAL_YEAR_START_MONTH` in `service.py`).
 - **Versionsnummer gegen stilles Überschreiben:** Jedes Projekt zählt seine Änderungen
   (`version`). Wer ändert, schickt die Version mit, die er gesehen hat; passt sie nicht mehr,
   antwortet die API mit 409 („inzwischen geändert“).
