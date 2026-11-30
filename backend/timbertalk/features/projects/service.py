@@ -407,7 +407,8 @@ def list_projects(
             if all(
                 term
                 in (
-                    f"{info.name} {info.customer_name} {info.baustelle} {info.notes} #{info.id}"
+                    f"{info.name} {info.customer_name} {info.baustelle} {info.notes} "
+                    f"#{info.id} Nr. {info.id}"
                 ).casefold()
                 for term in terms
             )

@@ -33,7 +33,7 @@ Alle Endpunkte verlangen eine Anmeldung. „Recht“ nennt, was zusätzlich nöt
 
 | Methode und Adresse | Recht | Service-Funktion | Was sie tut |
 | --- | --- | --- | --- |
-| `GET /api/projects?text=&customer_id=&status=&include_archived=` | – | `list_projects()` | Sucht und filtert Projekte (standardmäßig ohne archivierte). |
+| `GET /api/projects?text=&customer_id=&status=&include_archived=` | – | `list_projects()` | Sucht und filtert Projekte (standardmäßig ohne archivierte). Die Suche findet auch die Projektnummer, mit oder ohne „Nr.“. |
 | `POST /api/projects` | `projects.manage` | `create_project()` | Legt ein neues Projekt zu einem Kunden an (ohne Kunde: 422). |
 | `GET /api/projects/customers` | – | `list_customers()` | Liefert Kunden für die Auswahl im Frontend (aus F2 ohne archivierte, sonst aus vorhandenen Projekten). |
 | `GET /api/projects/by-customer?include_archived=` | – | `list_customer_projects()` | Gruppiert alle Projekte je Kunde. |
@@ -130,8 +130,8 @@ Damit man sich nicht selbst im Weg steht:
 
 - **Sperren:** Solange eine Änderung unterwegs ist (`busy`), sind Statusauswahl, „Archivieren“
   und „Bearbeiten“ dieses Projekts gesperrt, ebenso „Speichern“, wenn es im Formular steht
-  (`updateLocks()`). Beim Speichern sind außerdem „Neues Projekt“, „Abbrechen“ und alle
-  „Bearbeiten“-Knöpfe gesperrt.
+  (`updateLocks()`). Beim Speichern sind außerdem „Neues Projekt“, „Abbrechen“, alle
+  „Bearbeiten“-Knöpfe und die Felder des Formulars gesperrt.
 - **Eigene Änderung:** `takeOver()` übernimmt die Antwort sofort in die Liste. Steht dasselbe
   Projekt auf demselben Stand im Formular, bekommt auch das Formular die neue Version (und den
   neuen Status). Beruht das Formular auf einem älteren Stand, bleibt es dabei, und Speichern wird

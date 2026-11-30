@@ -2651,6 +2651,10 @@ textarea {
   min-height: 5.5rem;
 }
 
+.projects-form textarea:disabled {
+  color: var(--muted);
+}
+
 /* Safari übergeht die Mindesthöhe einer Auswahl; erst so wird sie 44 px hoch. */
 .projects-root select {
   -webkit-appearance: menulist-button;

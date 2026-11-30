@@ -162,6 +162,18 @@ export function render(panel) {
     "Projekt anlegen",
   );
   const cancelButton = el("button", { type: "button", class: "button-quiet" }, "Abbrechen");
+  const formFields = [
+    customerSelect,
+    customerIdInput,
+    customerNameInput,
+    nameInput,
+    siteInput,
+    statusSelect,
+    startInput,
+    durationInput,
+    endInput,
+    notesInput,
+  ];
 
   const form = el(
     "form",
@@ -326,10 +338,14 @@ export function render(panel) {
   }
 
   // Sperrt, was während einer laufenden Änderung nichts auslösen darf: Eine zweite Änderung
-  // trüge noch die alte Version und ginge verloren. Beim Speichern bleibt auch das Formular offen.
+  // trüge noch die alte Version und ginge verloren. Beim Speichern bleibt auch das Formular offen,
+  // und seine Felder sind gesperrt – was dann getippt würde, ginge beim Schließen verloren.
   function updateLocks() {
     newButton.disabled = saving;
     cancelButton.disabled = saving;
+    for (const input of formFields) {
+      input.disabled = saving;
+    }
     for (const control of root.querySelectorAll("[data-project]")) {
       const opensForm = control.hasAttribute("data-edit");
       control.disabled = busy.has(Number(control.dataset.project)) || (saving && opensForm);
@@ -976,6 +992,7 @@ export function render(panel) {
     // Solange gespeichert wird, sind die Knöpfe gesperrt – ein Doppelklick legt nichts doppelt
     // an, und das Formular lässt sich nicht nebenbei schließen oder wechseln.
     const editing = editingProject;
+    const focused = document.activeElement;
     saving = true;
     if (editing) {
       busy.add(editing.id);
@@ -1033,6 +1050,10 @@ export function render(panel) {
         : failure.message,
       true,
     );
+    // Das Sperren hat den Fokus gelöst: zurück ins Feld, aus dem gespeichert wurde.
+    if (document.activeElement === document.body) {
+      (formFields.includes(focused) ? focused : saveButton).focus();
+    }
   });
 
   updateViewVisibility();

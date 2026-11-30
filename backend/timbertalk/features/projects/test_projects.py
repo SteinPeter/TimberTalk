@@ -173,6 +173,10 @@ def test_projekt_suchen_aendern_und_archivieren(session: Session) -> None:
     hits = service.list_projects(session, text="Berger Carport")
     assert [p.id for p in hits] == [p1.id]
 
+    # Suche nach der Projektnummer, auch so geschrieben, wie die Oberfläche sie zeigt
+    for text in (str(p1.id), f"#{p1.id}", f"Nr. {p1.id}"):
+        assert [p.id for p in service.list_projects(session, text=text)] == [p1.id]
+
     # Filtern nach Status und Kunde
     assert [p.id for p in service.list_projects(session, status="in_arbeit")] == [p2.id]
     assert [p.id for p in service.list_projects(session, customer_id=4)] == [p1.id]
