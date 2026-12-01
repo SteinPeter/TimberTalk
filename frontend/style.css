@@ -3558,3 +3558,76 @@ textarea {
     top: 4rem; /* 3.5rem Leiste + 0.5rem Abstand */
   }
 }
+
+/* --- Kunden (F2) ---------------------------------------------------------------------------- */
+
+/* Formular und Rückfragen im Reiter „Kunden“, aussehend wie .projects-dialog. Die Höhe ist
+   begrenzt: Ein langes Formular rollt im Dialog, nicht dahinter. */
+.customers-dialog {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.25rem;
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.customers-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.customers-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.customers-dialog p {
+  margin: 0;
+}
+
+/* Das Formular steht schon im Dialog – keine zweite Karte darin. */
+.customers-dialog .form {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.customers-dialog .form-message {
+  margin-top: 1rem;
+}
+
+.customers-dialog .form-actions {
+  justify-content: flex-end;
+}
+
+.customers-type {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Wie die Beschriftungen der Felder (.form-field > span). */
+.customers-type legend {
+  padding: 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.customers-type .form-check {
+  margin-top: 0;
+}
+
+/* Schmal: untereinander, die Hauptaktion oben, „Abbrechen“ unten
+   (apple-design: alerts.md › Buttons). */
+@media (max-width: 30rem) {
+  .customers-dialog .form-actions {
+    flex-direction: column-reverse;
+  }
+}

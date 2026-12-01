@@ -1,0 +1,3 @@
+| Datum | Modell | Aufgabe |
+| --- | --- | --- |
+| 2026-12-01 | Claude Opus 5.5 (Claude Code) | Review zu PR #11 eingearbeitet: Reiter „Kunden“ nutzt die gemeinsamen Klassen aus `style.css` (`button`, `button-quiet`, `form`, `form-field`, `form-check`, `form-actions`, `form-message`), Export als Knopf; E-Mail-Prüfung (freiwillig, aber gültig) mit demselben Muster in `service.py` und `customers.js`, deutsche Meldungen, 17 neue Tests; Prüfung im Headless-Edge (51 Prüfungen, Wegwerf-Datenbank); HIG-Seiten `buttons.md`, `search-fields.md`, `entering-data.md`; Steckbrief (D7, D12, neu D13) und Handbuch-Kapitel angepasst |

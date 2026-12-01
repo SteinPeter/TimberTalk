@@ -68,6 +68,9 @@ Im Meeting wird genau das vorgeführt:
 | Preise, Stundensätze und Firmendaten ändern | ✓ | ✓ | – | ✓ | – | – |
 | Materialstamm pflegen | ✓ | ✓ | ✓ | ✓ | – | – |
 | Material und Fahrten buchen | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Kunden anlegen, ändern und archivieren; Notizen und archivierte Kunden sehen (F2) | ✓ | ✓ | ✓ | ✓ | – | – |
+| Kundenliste exportieren (F2) | ✓ | ✓ | – | ✓ | – | – |
+| Kunden endgültig löschen (F2) | ✓ | ✓ | – | – | – | – |
 | Kalender aller Mitarbeitenden sehen (F8) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Termine für alle planen und ändern (F8) | ✓ | ✓ | ✓ | ✓ | – | – |
 
@@ -77,7 +80,7 @@ Betrieb: Er steht nicht im Kalender und nicht unter „Personal“, kann aber al
 „Konten verwalten“ kann man ihm nie nehmen.
 
 In „Rollen und Rechte“ stehen die Rechte nach Funktionsbereichen gruppiert: Kalender; Zeitkonto,
-Urlaub und Personal; Stunden; Material, Fahrten und Preise; Verwaltung. Jeder Bereich ist zu
+Urlaub und Personal; Stunden; Kunden; Projekte; Material, Fahrten und Preise; Verwaltung. Jeder Bereich ist zu
 Beginn zugeklappt und klappt per Klick auf (ebenso unter „Rechte dieser Person“). Wer „Konten verwalten“ hat, ändert die Häkchen je Rolle („Rollen und
 Rechte“) und Ausnahmen für einzelne Personen („Benutzerkonten → Bearbeiten → Rechte dieser
 Person“). Admin-Konten legt, ändert und setzt nur ein Admin zurück.
@@ -94,7 +97,7 @@ der Name.
   Feature Mitarbeitende. Dort verweist der Eintrag auf sein Konto.
 - **Konten löschen:** Konten werden gesperrt, nicht gelöscht, damit Buchungen ihre Person behalten.
 - **Zwei-Faktor-Anmeldung:** später, wenn TimberTalk von außerhalb des Betriebs erreichbar ist.
-- **Rechte für Kunden, Projekte, Stunden, Rechnungen:** Jedes dieser Features trägt seine Rechte
+- **Rechte für weitere Features (z. B. Rechnungen):** Jedes dieser Features trägt seine Rechte
   in `permissions.py` ein, sobald es gebaut wird.
 
 ## Neues Konzept fürs Team
