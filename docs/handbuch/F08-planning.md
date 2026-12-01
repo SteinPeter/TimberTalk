@@ -1,6 +1,6 @@
 # F8 – Kalender je Mitarbeiter (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F08-planning.md` · **Pate:** offen · **Stand:** 2026-11-26
+> **Steckbrief:** `docs/features/F08-planning.md` · **Pate:** offen · **Stand:** 2026-11-29
 
 ## Dateien
 
@@ -10,14 +10,14 @@
 | `backend/timbertalk/features/planning/service.py` | Die Logik: Termine prüfen, eintragen, ändern, löschen, lesen, Überschneidungen finden, Mitteilungen schicken; Fahrzeuge und Maschinen; Urlaubsanträge; Kalender-Abo (iCalendar). |
 | `backend/timbertalk/features/planning/api.py` | Die Endpunkte unter `/api/planning` mit den Rechten aus F10. |
 | `backend/timbertalk/features/planning/test_planning.py` | Tests für Service und Endpunkte. |
-| `frontend/features/planning/planning.js` | Der Reiter „Kalender“: Plantafel mit Personen und Fahrzeugen, Ziehen mit „Rückgängig“, persönlicher Kalender, Dialog „Termin eintragen“. |
+| `frontend/features/planning/planning.js` | Der Reiter „Kalender“: Plantafel mit Personen und Fahrzeugen, Ziehen mit „Rückgängig“, persönlicher Kalender, Tag/Woche/Monat, Filter nach Art, Dialog „Termin eintragen“. |
 | `frontend/features/planning/dialog.js` | `makeDialog(titel)`: ein Fenster mit Überschrift, Inhalt und „Schließen“. |
-| `frontend/features/planning/requests.js` | `openOwnRequests()`: Fenster „Urlaub beantragen“ mit den eigenen Anträgen (über „Mehr ▾“); `card()` und `range()` für die Anzeige eines Antrags. |
+| `frontend/features/planning/requests.js` | `card()` und `range()` für die Anzeige eines Antrags im Dashboard-Widget. Beantragt wird im Reiter „Zeitkonto“ (`timeaccount/absence.js`, F14) über dieselben Endpunkte. |
 | `frontend/features/planning/widgets/absence-requests.js`, `my-week.js` | Dashboard-Widgets (F12): offene Urlaubsanträge entscheiden; eigene nächste Termine. |
 | `frontend/features/planning/ical.js` | `openIcal()`: Fenster „Kalender aufs Handy holen“ (über „Mehr ▾“): Abo-Link erzeugen, kopieren, ungültig machen. |
 | `frontend/features/settings/sections/planning-resources.js` | Abschnitt „Fahrzeuge und Maschinen“ in den Einstellungen (Recht `calendar.dispatch`). |
-| `backend/timbertalk/features/notifications/` | Eigenes kleines Feature „Mitteilungen“: Tabelle `notifications_message`, `notify()`, `list_notifications()`, `unread_count()`, `mark_all_read()`; Endpunkte `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/read-all` (jeweils nur die eigenen). |
-| `frontend/shared/notifications.js` | Knopf „Mitteilungen“ oben rechts mit Zahl der ungelesenen; holt die Zahl jede Minute neu. |
+| `backend/timbertalk/features/notifications/` | Eigenes kleines Feature „Mitteilungen“: Tabellen `notifications_message` und `notifications_topic` (Thema einer Aufgabe), `notify(..., topic=)`, `resolve(topic)`, `dismiss()`, `list_notifications()`, `unread_count()`, `mark_all_read()`; Endpunkte `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{id}` (jeweils nur die eigenen). |
+| `frontend/shared/notifications.js` | Knopf „Mitteilungen“ oben rechts mit Zahl der ungelesenen; holt die Zahl jede Minute und nach jeder Änderung (`CHANGED_EVENT` aus `api.js`) neu; ✕ entfernt eine Mitteilung. Auf dem Handy (unter 40rem) liegt die Liste über die volle Bildschirmbreite direkt unter der Leiste (`position: fixed`, Oberkante setzt `open()`). |
 
 In gemeinsamen Dateien geändert:
 
@@ -101,6 +101,11 @@ gehen in der Antwort als `warnings` zurück und stehen in der Oberfläche über 
   rechnet für offene Anträge mit `_warnings()` aus, was in der Zeit schon eingeplant ist.
   `decide_request()` legt beim Genehmigen mit `create_entry(..., notify=False)` den Termin
   „Urlaub“ an und schickt stattdessen „Urlaub genehmigt: …“.
+- **Erledigte Mitteilungen verschwinden:** Die Mitteilung „bitte entscheiden“ trägt das Thema
+  `absence-request:<nr>` (`_request_topic()`). `decide_request()` und `withdraw_request()` rufen
+  `notifications.service.resolve()` mit diesem Thema auf – die Mitteilung verschwindet bei allen
+  Genehmigenden. Das Thema steht in einer eigenen Tabelle `notifications_topic`, damit vorhandene
+  Datenbanken ohne neue Spalte (also ohne Migration) weiterlaufen.
 - **Kilometersatz für F5:** `vehicle_rate()` liefert Nummer, Name und Satz des Fahrzeugs für eine
   Fahrt. Ohne Fahrzeug nimmt es das einzige Fahrzeug mit Satz; gibt es mehrere oder keines, kommt
   ein Fehler mit deutschem Text. `vehicles_with_rate()` nutzt das KI-Werkzeug `fahrt_buchen` zum
@@ -124,15 +129,118 @@ Der Chef klickt in der Zeile von Max beim Montag auf „+“:
    Personen aktiv?), sammelt die Hinweise, speichert `planning_entry` und je Person eine
    `planning_assignment`.
 5. Die Antwort `{entry, warnings}` geht zurück; `planning.js` zeigt „Gespeichert …“ mit den
-   Hinweisen und lädt die Woche neu (`GET /api/planning/entries?start=…&end=…`).
+   Hinweisen und lädt den gezeigten Zeitraum neu (`load()`, `GET /api/planning/entries?start=…&end=…`).
 
 ## Oberfläche
 
 - **Datum ohne Zeitzonen-Ärger:** `planning.js` rechnet nur mit Text `JJJJ-MM-TT` und erzeugt
-  Datumsobjekte immer mittags (`parseDate()`), damit die Sommerzeit keinen Tag verschiebt.
+  Datumsobjekte immer mittags (`parseDate()`), damit die Sommerzeit keinen Tag verschiebt. Abstände
+  werden auf ganze Tage gerundet (`weekNumber()`), weil in der Sommerzeit eine Stunde fehlt.
 - **Ansicht:** Die Auswahl oben wechselt zwischen „Plantafel – alle“ und einer Person. Sie wird im
   Browser gemerkt (`timbertalk.planning.view`). Wer planen darf, beginnt mit der Plantafel, alle
   anderen mit dem eigenen Kalender. Ein Klick auf einen Namen in der Plantafel öffnet dessen Kalender.
+- **Zeitraum Tag | Woche | Monat:** Drei Knöpfe (`.planning-range`, der gewählte mit
+  `aria-pressed="true"`) wählen den Zeitraum. Er wird im Browser gemerkt
+  (`timbertalk.planning.range`); ohne Eintrag gilt „Woche“. `range` und `anchor` (ein Tag im
+  Zeitraum; in Tag und Woche der vorderste sichtbare Tag) bestimmen alles: `period()` liefert
+  ersten und letzten sichtbaren Tag, `daysOf()` die Tage dazwischen, `fillHeading()` Überschrift und
+  Beschriftung der Knöpfe zum Blättern, `move()` blättert um einen Tag, eine Woche oder einen
+  Monat. `fetchRange()` holt Termine und Feiertage; die API wird nicht geändert – sie liefert jeden
+  Zeitraum bis 62 Tage.
+- **Seitlich scrollen (Tag und Woche):** `showStrip()` stellt die geladenen Tage als Spalten in
+  einen langen Streifen (`.planning-strip`), der seitlich scrollt – Finger, Trackpad oder
+  Shift + Mausrad. Zu sehen sind in der Woche so viele Tage, wie bei mindestens 6,5rem je Tag
+  nebeneinander passen (höchstens 7, mindestens 2: PC 7, Handy 2–3), am Tag einer. Die Breiten
+  stehen in CSS-Variablen (`--planning-name`, `--planning-col`, `--planning-days`); die Zellen
+  haben `box-sizing: border-box`, sonst wären die Spalten breiter als berechnet. Der Streifen
+  rastet an Tagesgrenzen ein, aber nicht mit CSS `scroll-snap` (das bräuchte eine halbe Spalte
+  Auslenkung): `settle()` prüft nach 100 ms Ruhe (und erst, wenn der Finger weg ist – `touchend`
+  oder `touchcancel`, falls der Browser die Berührung abbricht), wie weit
+  gezogen wurde – ab `SNAP_SHARE` (15 %) einer Spalte geht es zum nächsten bzw. vorigen Tag, mit
+  Schwung auch weiter. So kann auch ein Mittwoch vorne stehen; `anchor` ist der vorderste Tag,
+  die Überschrift nennt dann z. B. „KW 48–49, 25.11.–1.12.“. `load()` lädt zwei Wochen davor bis
+  vier Wochen danach; kommt man dem Ende nahe, lädt `extendStrip()` zwei Wochen (`STRIP_STEP`)
+  nach und hängt nur die neuen Spalten an (`strip.add()`, für die Plantafel `addBoardColumns()`
+  mit `headCell()` und `cell()`, für den persönlichen Kalender `personalDay()`). Der Streifen
+  bleibt dabei, wo er gerade ist – auch mitten im Wischen oder mit aufgeklapptem Termin; kommen
+  vorne Tage dazu, rückt die Scrollposition um deren Breite nach (`overflow-anchor: none`, damit
+  der Browser nicht zusätzlich nachrückt). Ein ersetzter Streifen tut nichts mehr, ein
+  versteckter Reiter (Breite 0) baut nicht neu.
+- **Nur die neueste Antwort zählt:** `generation` zählt jedes `load()`. `load()`,
+  `extendStrip()` und `loadMoreMonths()` merken sich die Zahl vor der Anfrage und verwerfen die
+  Antwort (auch einen Fehler), wenn inzwischen neu geladen wurde. Sonst könnte eine langsame
+  Antwort für eine Person die gerade gewählte Plantafel überschreiben.
+- **Tastatur im Streifen:** Es stehen immer mindestens 42 Tage in der Seite, mit allen „+“- und
+  Terminknöpfen. Damit man mit Tab nicht durch Hunderte unsichtbare Knöpfe muss, setzt
+  `markVisible()` jede Zelle bzw. jeden Tag außerhalb des Sichtbereichs auf `inert` (erkannt an
+  `data-day`); beim Scrollen wird nachgeführt, einmal je Bild. Weiter kommt man mit
+  „Folgetag“/„Nächste“. Die Plantafel hat `data-scroll="x"`, damit
+  `shared/tables.js` sie nicht untereinander stellt. „Vorwoche“/„Nächste“ springen sieben Tage
+  vom vordersten Tag aus, „Heute“ zum Montag dieser Woche. `overscroll-behavior` verhindert,
+  dass der Browser beim Wischen am Rand „Zurück“ auslöst.
+- **Woche:** Die Kalenderwoche steht groß über dem Streifen; weil vorne nicht immer ein Montag
+  steht, nennt jeder Montag im Spaltenkopf seine KW (`.planning-week-start`), die Ecke heißt
+  „Wer“. Die Namen bleiben beim Scrollen links stehen. Der persönliche Kalender zeigt die Tage als
+  gleich breite Spalten (`.planning-week-grid` im Streifen), die Überschrift („Meine Woche“) steht
+  darüber und scrollt nicht mit. Auf der Plantafel geht der Streifen bis 1rem vor den Rand
+  (`.planning-board-wrap`).
+- **Tag:** Dieselbe Plantafel bzw. derselbe persönliche Kalender mit nur einem Tag. Die Termine
+  zeigen ihre Einzelheiten gleich mit (`chip(…, { full: true })`): Art, Zeit, Ort und wer noch
+  dabei ist – die Person der eigenen Zeile steht dort nicht noch einmal (`exceptId`). Die Tafel
+  bleibt in der Breite des Inhalts. Ziehen und „+“ gehen wie in der Woche.
+- **Monat (nach unten scrollen):** Die Monate stehen untereinander in einem eigenen
+  Scrollbereich (`showMonths()`, `.planning-months`), darüber fest die Wochentage. So bleiben
+  Leiste und Knöpfe darüber erreichbar. Geladen werden zuerst der Monat und je einer davor und
+  danach (`fetchMonth()`, je Monat eine Anfrage; `addMonthData()` führt sie in `monthData`
+  zusammen); kommt man beim Scrollen nahe ans Ende
+  oder an den Anfang, hängt `loadMoreMonths()` den nächsten an bzw. setzt den vorigen davor und
+  rückt die Scrollposition um dessen Höhe nach, damit nichts springt. `followMonth()` macht den
+  Monat, der oben steht, zum gezeigten (Überschrift, „Vormonat“/„Folgemonat“, Vorschlag für
+  „Termin eintragen“). Der Filter baut die Monate neu, die Scrollposition bleibt
+  (`show({ keepScroll: true })`); nach dem Blättern oder Wechsel der Ansicht steht der Monat von
+  `anchor` oben. Ein Scrollbereich, für den schon neu geladen wird, ändert `anchor` nicht mehr.
+  `monthSection()` baut einen Monat als Raster Mo–So (`.planning-month-grid`); vor dem Ersten
+  stehen leere Felder (`.planning-month-blank`). Je Tag stehen die Zahl (ein Knopf, öffnet den Tag in der Tagesansicht, `openDay()`),
+  ein Feiertag und höchstens drei Termine (`MONTH_LIMIT`), sonst „+ N weitere“. Auf der Plantafel
+  steht ein Termin nur einmal, auch wenn mehrere Personen dabei sind. Mit Planungsrecht öffnet ein
+  Termin den Dialog, ohne öffnet er den Tag. Ziehen gibt es im Monat nicht. Auf dem Handy werden
+  die Termine zu Farbstrichen, und der ganze Tag ist der Knopf; wie viele Termine er hat, steht im
+  vorlesbaren Namen.
+- **Kurze Vorschau:** `chip()` zeigt nur den Namen des Termins (höchstens zwei Zeilen, lange
+  Wörter mit Trennstrich). `detailLines()` sammelt Art, Zeit, Ort, Kollegen und Notiz für den
+  Tooltip und den vorlesbaren Namen. Mit Planungsrecht ist der Termin ein Knopf, der den Dialog
+  öffnet; ohne ist er ein `<details>`, das per Klick aufklappt.
+- **Schmale Bildschirme:** Die Plantafel bleibt auch auf dem Handy eine Tafel; es sind nur
+  weniger Tage nebeneinander zu sehen (2–3), die Namensspalte ist schmaler (6,5rem). Seitlich
+  scrollt nur der Streifen selbst, nie die ganze Seite.
+- **Farben je Terminart:** `chip()` setzt `planning-kind-<art>`; in `style.css` hat jede Art eine
+  Farbe `--kind` (hell, dunkel), daraus Balken links und ein leichter Hintergrund
+  (`color-mix()`). Die Akzentfarbe bleibt für „klickbar“ reserviert. `fillLegend()` baut die
+  Legende aus `GET /api/planning/kinds` – eine neue Art braucht nur eine Zeile in `style.css`.
+- **Ort als Link zu Google Maps:** Wo der Ort eines Termins sichtbar dasteht, ist er ein Link zur
+  Route (`addressLink()` aus `shared/maps.js`): in den aufgeklappten Einzelheiten, in der
+  Tagesansicht, im Widget „Meine nächsten Termine“ und im Dialog unter dem Feld „Ort“ (dort
+  „Route in Google Maps“, erscheint, sobald ein Ort dasteht). Der vorlesbare Name beginnt mit dem
+  sichtbaren Text, damit die Sprachsteuerung den Link findet. `detailLines()` liefert die Zeile mit
+  dem Ort deshalb als `{ text, time, location }`, `detailNodes()` macht daraus den Link. In der
+  Tagesansicht mit Planungsrecht ist das Kärtchen darum kein `<button>` mehr (in einem Knopf darf
+  kein Link stehen), sondern ein `<div class="planning-chip-card">`: Der Name ist der Knopf zum
+  Ändern (`.planning-chip-edit`), ein Klick irgendwo sonst aufs Kärtchen öffnet ebenfalls den
+  Dialog, nur der Ort öffnet Google Maps. In den kurzen Kärtchen (Woche, Monat) steht der Ort nur im
+  Tooltip; dorthin führen die Tagesansicht und der Dialog.
+- **Filter nach Art:** Die Legende ist zugleich der Filter. `fillLegend()` baut je Art einen Knopf
+  (`.planning-filter`, gedrückt mit `aria-pressed="true"`, Haken und Rahmen); `toggleKind()` wählt
+  an oder ab, `null` hebt alles auf („Alle zeigen“, `.planning-filter-reset`). Die gewählten Arten
+  stehen in `shownKinds` (leer = alle). `entriesOn()` lässt die anderen weg – damit gilt der Filter
+  in jeder Ansicht und jedem Zeitraum. Gefiltert wird nur die Anzeige; die API liefert weiter alles.
+  „frei“ steht im persönlichen Kalender nur, wenn wirklich nichts ansteht
+  (`entriesOn(…, { all: true })`). Der Filter wird bewusst nicht gemerkt, damit niemand beim
+  nächsten Öffnen Termine vermisst.
+- **Feiertage:** `load()` holt zusätzlich `GET /api/holidays?start=…&end=…` (F15). Feiertage
+  stehen mit Namen im Spaltenkopf bzw. im Tages-Kästchen (`planning-holiday-name`) und sind mit
+  `--holiday` hinterlegt.
+- **„+“ nur bei Bedarf:** Das „+“ in den Zellen erscheint erst beim Darüberfahren oder mit dem
+  Tastatur-Fokus; auf Touch-Geräten (`@media (hover: none)`) ist es immer zu sehen.
 - **Barrierefreiheit:** Jedes „+“ hat einen vorlesbaren Namen („Termin für Max Berger am Mo 30.11.
   eintragen“), der heutige Tag hat `aria-current="date"`, Abwesenheiten sind gestrichelt **und**
   tragen ihren Namen (nicht nur Farbe).
@@ -146,6 +254,8 @@ Der Chef klickt in der Zeile von Max beim Montag auf „+“:
   `service.people_with_permission()` für Urlaubsanträge; `deps.current_account`, `deps.can()` und
   `deps.require()` für Rechte.
 - `notifications`: `service.notify()`.
+- Benutzt wird F8 von F14 `employees` über `service.absence_days()` (Abwesenheiten einer Person
+  je Tag, ohne Höchstdauer) und `service.list_requests()` (offene Urlaubsanträge).
 
 ## Begriffe
 

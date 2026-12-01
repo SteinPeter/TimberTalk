@@ -5,7 +5,7 @@ Projekt versteht, wie das Programm aufgebaut ist und was jede Datei tut. Es wäc
 Feature mit und beschreibt immer den **aktuellen** Stand des Arbeitszweigs – nicht Pläne und nicht
 den alten Code aus Block 1.
 
-> **Stand:** Feature F10 „Benutzerkonten und Rechte“ (Anmeldung im Grundgerüst) · zuletzt aktualisiert am 2026-11-26
+> **Stand:** Feature F10 „Benutzerkonten und Rechte“ (Anmeldung im Grundgerüst) · zuletzt aktualisiert am 2026-12-01
 
 Wer nur wissen will, *was* ein Feature können soll, liest den Steckbrief in `docs/features/`.
 Wer wissen will, *wie* der Code das umsetzt, liest hier – und für jedes fachliche Feature dessen
@@ -62,7 +62,8 @@ Beispiel: der Reiter „Start“ zeigt den Zustand von Backend und Datenbank.
 1. Der Browser lädt `index.html`, darin wird `app.js` als Modul geladen. `app.js` lädt über
    `reiter.js` alle Reiter-Dateien und ruft beim ersten Öffnen von „Start“ `render()` in
    `features/start/start.js` auf.
-2. `start.js` ruft `getJson("/api/health")` aus `shared/api.js` auf. `api.js` holt die
+2. Das Dashboard lädt das Widget `features/start/widgets/status.js`. Es ruft
+   `getJson("/api/health")` aus `shared/api.js` auf (und zeigt sich nur, wenn etwas nicht läuft). `api.js` holt die
    API-Adresse aus `config.js` (leer = dieselbe Adresse wie die Seite) und fragt
    `GET /api/health`.
 3. FastAPI leitet die Anfrage an die Funktion `health()` in `main.py`.
@@ -112,27 +113,33 @@ in `.gitignore`.
 | `timbertalk/demo.py` | Beispielbetrieb zum Ausprobieren (Firma, Kataloge, Konten, Termine, Buchungen) über die `service.py` der Features; `uv run python -m timbertalk.demo` für eine bestehende Datenbank. |
 | `timbertalk/db.py` | Verbindung zur Datenbank, Sitzung je Anfrage (`get_session`), Anlegen der Tabellen, Gesundheitsprüfung. |
 | `timbertalk/features/__init__.py` | Findet die Feature-Ordner selbst und lädt ihre Tabellen und Router (`load_features()`). |
-| `timbertalk/features/<name>/` | Je Feature ein eigener Ordner (Abschnitt 6). Zehn Ordner sind angelegt, aber noch ohne Inhalt (Tabelle in Abschnitt 6). |
+| `timbertalk/features/<name>/` | Je Feature ein eigener Ordner (Abschnitt 6). Einige Ordner sind angelegt, aber noch ohne Inhalt (Tabelle in Abschnitt 6). |
 | `conftest.py` | Gemeinsame Test-Hilfen (Fixtures) `engine`, `session`, `anonymous_client`, `client_as` und `client` für alle Tests. |
-| `tests/test_health.py` | Tests für `/api/health`, das Gerüst der Startseite, dass jeder Reiter-Ordner in `reiter.js` steht und jeder Abschnitt in der `sections.js` seines Reiters. |
+| `tests/test_health.py` | Tests für `/api/health`, das Gerüst der Startseite, `no-cache` für die Frontend-Dateien, dass jeder Reiter-Ordner in `reiter.js` steht und jeder Abschnitt in der `sections.js` seines Reiters. |
 | `tests/test_grundlagen.py` | Tests für die Datenbank im Arbeitsspeicher und für `load_features()`. |
 
 ### `frontend/`
 
 | Datei | Wofür |
 | --- | --- |
-| `index.html` | Die einzige Seite – nur das Gerüst: Logo mit Schriftzug als Link zur Startseite, leere Reiterleiste `<nav class="tabs">` und leeres `<main>`. |
+| `index.html` | Die einzige Seite – nur das Gerüst: Logo mit Schriftzug als Link zur Startseite, leere Reiterleiste `<nav class="tabs">` und leeres `<main>`. Im `<head>` ein kleines Skript, das die gespeicherte Hell/Dunkel-Wahl und die kompakte Reiter-Leiste setzt, bevor die Seite gezeichnet wird. |
 | `app.js` | Prüft die Anmeldung, baut aus `reiter.js` je Reiter einen Link und einen Bereich (außer „Start“ – dorthin führt das Logo), schaltet die Reiter um und ruft beim ersten Öffnen `render()` des Reiters auf. Rechts in der Leiste: Glocke (Mitteilungen) und Foto mit Nachname als Konto-Menü. Lässt mehrzeilige Felder in älteren Browsern mitwachsen. |
 | `reiter.js` | Liste aller Reiter in der Reihenfolge der Leiste. |
 | `config.js` | Die einzige Stelle mit der Adresse der API. |
-| `shared/api.js` | `getJson(path)` und `sendJson(method, path, body)`: der gemeinsame Weg aller Reiter zur API. Bei 401 lädt die Seite neu und zeigt die Anmeldung. Ist der Server gar nicht erreichbar, sagen sie das auf Deutsch statt „Failed to fetch“. |
-| `shared/session.js` | Das angemeldete Konto: `loadAccount()`, `currentAccount()`, `can(recht)`, `logout()` (F10). |
+| `shared/api.js` | `getJson(path)` und `sendJson(method, path, body)`: der gemeinsame Weg aller Reiter zur API. Bei 401 lädt die Seite neu und zeigt die Anmeldung. Ist der Server gar nicht erreichbar, sagen sie das auf Deutsch statt „Failed to fetch“. Nach jeder erfolgreichen Änderung löst `sendJson` das Ereignis `CHANGED_EVENT` („timbertalk:changed“) auf `window` aus. |
+| `shared/session.js` | Das angemeldete Konto: `loadAccount()`, `currentAccount()`, `can(recht)` – auch `can([recht1, recht2])`: eines genügt –, `logout()` (F10). |
 | `shared/login.js` | Anmeldeseite, „eigenes Passwort festlegen“ und das Formular `passwordForm()` (F10). |
 | `shared/dom.js` | Helfer für Formulare und Tabellen: `el()`, `field()`, `messageBox()`, `formatDateTime()`. |
+| `shared/maps.js` | `addressLink(adresse)`: eine Adresse als Link (mit Stecknadel) zur Route in Google Maps, öffnet ein neues Fenster bzw. auf dem Handy die Maps-App; `routeUrl(adresse)` nur die Adresse des Links. Startpunkt ist der aktuelle Standort. Die Adresse geht erst beim Klick an Google. Der vorlesbare Name beginnt mit dem sichtbaren Text (für die Sprachsteuerung). |
+| `shared/tab-icons.js` | `tabIcon(id)`: das Piktogramm eines Reiters für die Leiste links (Linien, 24 × 24). Ein Reiter ohne eigenes bekommt einen Punkt; ein eigenes ist eine Zeile in `ICONS`. |
+| `shared/theme.js` | Erscheinungsbild: `themeChoice()` liefert `"auto"`, `"light"` oder `"dark"`, `setThemeChoice()` setzt es. Hell oder dunkel steht als `data-theme` auf `<html>` (bei „Automatisch“ fehlt es) und bleibt im Browser gespeichert (`localStorage`, Schlüssel `tt-theme`). |
+| `features/settings/sections/appearance.js` | Abschnitt „Erscheinungsbild“ in den Einstellungen: Automatisch (wie das Gerät), Hell oder Dunkel. Für alle Konten, gilt sofort und nur in diesem Browser. |
+| `shared/tables.js` | `watchTables()` (aufgerufen in `app.js`): Tabellen, die nicht in die Breite passen, werden eng gesetzt, verlieren verzichtbare Spalten (`data-priority`) und stehen erst als letzter Ausweg untereinander – keine Seite scrollt quer. |
 | `shared/sections.js` | `renderSections()`: baut in einem gemeinsamen Reiter die Auswahl der Abschnitte und zeigt immer einen davon – nur die, für die das Konto das Recht hat (Abschnitt 7). |
-| `features/start/start.js` | Reiter „Start“: Überschrift „Übersicht“, „TimberTalk läuft“ und der Status von Backend und Datenbank. |
+| `features/start/start.js` | Reiter „Start“: das Dashboard mit Widgets (F12, Kapitel `handbuch/F12-dashboard.md`). |
 | `features/planning/planning.js` | Reiter „Kalender“: Plantafel und persönlicher Kalender (F8, Kapitel `handbuch/F08-planning.md`). |
-| `features/projects/projects.js` | Reiter „Projekte“, noch leer. |
+| `features/projects/projects.js` | Reiter „Projekte“ (F3, Kapitel `handbuch/F03-projects.md`). |
+| `features/projects/customer-projects.js` | Die Projekte eines Kunden als Liste, auch für andere Reiter (F3). |
 | `features/customers/customers.js` | Reiter „Kunden“, noch leer. |
 | `features/bookings/bookings.js` | Reiter „Buchungen“: zeigt seine Abschnitte als Reiter über dem Inhalt. |
 | `features/bookings/sections.js` | Liste der Abschnitte im Reiter „Buchungen“. |
@@ -154,6 +161,7 @@ in `.gitignore`.
 | `features/F00c-reiter-module.md` | Steckbrief von F0c. |
 | `features/F00d-parallele-features.md` | Steckbrief von F0d. |
 | `features/F00e-abschnitte.md` | Steckbrief von F0e. |
+| `features/F00f-oberflaeche.md` | Steckbrief von F0f. |
 | `ki-nutzung.md` | Protokoll, welche Teile mit KI-Hilfe entstanden sind – Stand bis 2026-11-20, wird nicht mehr ergänzt. |
 | `ki-nutzung/<datum>-<thema>.md` | Neue Einträge im KI-Protokoll, eine Datei je Änderung. |
 | `archiv/` | Unterlagen aus Block 1, nur zum Nachschlagen. |
@@ -180,8 +188,10 @@ in `.gitignore`.
   aus `features/accounts/deps.py`. Ohne gültige Anmeldung antwortet jeder Feature-Endpunkt mit
   401; nur die Anmeldung selbst ist frei. Ein Feature muss dafür nichts tun. Welche **Rechte** ein
   Endpunkt braucht, sagt das Feature selbst mit `Depends(require("…"))` (Kapitel F10).
-- **Frontend-Auslieferung**: `app.mount("/", StaticFiles(...))` liefert den Ordner `frontend/`
-  unter `/` aus. Diese Zeile steht **nach** allen API-Endpunkten, weil FastAPI in Reihenfolge
+- **Frontend-Auslieferung**: `app.mount("/", FrontendFiles(...))` liefert den Ordner `frontend/`
+  unter `/` aus. `FrontendFiles` ist `StaticFiles` mit dem Kopf `Cache-Control: no-cache`: Der
+  Browser fragt bei jeder Datei nach, ob sie sich geändert hat – sonst zeigt er nach einem Update
+  noch alte Dateien (z. B. ohne einen neuen Reiter). Diese Zeile steht **nach** allen API-Endpunkten, weil FastAPI in Reihenfolge
   sucht – sonst würde `/api/health` als Datei im Frontend gesucht.
 - **`run()`**: Startbefehl. Öffnet nach einer Sekunde den Browser und startet `uvicorn`.
 
@@ -243,7 +253,7 @@ das Feature im Frontend zeigt.
 | Ordner | Feature | Reiter | Adresse |
 | --- | --- | --- | --- |
 | `customers/` | Kunden | `customers` | `/api/customers` |
-| `employees/` | Mitarbeitende (nur Stammdaten; Anmeldung und Rechte in `accounts/`) | – | `/api/employees` |
+| `employees/` | Mitarbeitende: Stunden- und Urlaubskonto (F14; Anmeldung und Rechte in `accounts/`) | `timeaccount` („Zeitkonto“), `employees` („Personal“) | `/api/employees` |
 | `projects/` | Projekte | `projects` | `/api/projects` |
 | `hours/` | Stunden buchen | `bookings` | `/api/hours` |
 | `materials/` | Material, Fahrten und Preise | `bookings` | `/api/materials` |
@@ -251,9 +261,10 @@ das Feature im Frontend zeigt.
 | `invoices/` | Rechnung als PDF, später E-Rechnung | – | `/api/invoices` |
 | `planning/` | Planung: Kalender und Gantt | `planning` | `/api/planning` |
 | `accounts/` | Benutzerkonten, Rollen und gleichzeitiges Arbeiten | `settings` | `/api/accounts` |
-| `backup/` | Datensicherung, Wiederherstellung und Export | `settings` | `/api/backup` |
+| `backup/` | Datensicherung, Wiederherstellung und Export (F13: Einstellungen exportieren/importieren) | `settings` | `/api/backup` |
 | `notifications/` | Mitteilungen an Personen (F8) | Knopf in der Leiste | `/api/notifications` |
 | `audit/` | Änderungsprotokoll (F11) | `settings` | `/api/audit` |
+| `holidays/` | Feiertage je Bundesland, Bundesland aus der PLZ der Firmenadresse (F15) | `settings` | `/api/holidays` |
 | `dashboard/` | Dashboard mit Widgets (F12) | `start` | `/api/dashboard` |
 
 Ordnernamen sind englisch (Regel: Bezeichner auf Englisch) – im Backend wie im Frontend. Nur die
@@ -327,7 +338,8 @@ Der Weg einer Anfrage durch ein Feature:
 - **`shared/api.js`** enthält `getJson(path)` und `sendJson(method, path, body)`. Alle Reiter
   fragen die API darüber; antwortet sie mit einem Fehler, werfen sie eine Ausnahme mit dem
   deutschen Text der API (`detail`) oder dem Statuscode. Bei 401 (Anmeldung abgelaufen) lädt die
-  Seite neu und zeigt die Anmeldung.
+  Seite neu und zeigt die Anmeldung. Nach jeder erfolgreichen Änderung (`sendJson`) löst es das
+  Ereignis `CHANGED_EVENT` auf `window` aus; so holt z. B. die Glocke ihre Zahl sofort neu.
 - **Anmeldung** (F10): Bevor `app.js` die Reiter baut, holt es mit `loadAccount()` aus
   `shared/session.js` das eigene Konto. Ohne Anmeldung zeigt `<main>` nur die Anmeldung, mit
   Startpasswort nur „eigenes Passwort festlegen“. Danach fragt jeder Reiter mit `can("…")`, ob er
@@ -346,7 +358,7 @@ ihres Features bauen, ohne die Dateien der anderen anzufassen.
 | --- | --- | --- | --- |
 | Start = Dashboard (über das Logo oben links, kein eigener Reiter) | `/#start` (auch `/`) | `features/start/start.js` | Überschrift „Übersicht“, darunter „TimberTalk läuft“ und der Status von Backend und Datenbank |
 | Kalender | `/#planning` | `features/planning/planning.js` | Plantafel der Woche und persönlicher Kalender (F8) |
-| Projekte | `/#projects` | `features/projects/projects.js` | noch leer – ein Satz sagt, was hier hinkommt |
+| Projekte | `/#projects` | `features/projects/projects.js` | Projekte suchen, anlegen, ändern und je Kunde ansehen (F3) |
 | Kunden | `/#customers` | `features/customers/customers.js` | noch leer – ein Satz sagt, was hier hinkommt |
 | Buchungen | `/#bookings` | `features/bookings/bookings.js` | Abschnitte als Reiter über dem Inhalt; noch keiner – ein Satz sagt, was hier hinkommt |
 | Einstellungen | `/#settings` | `features/settings/settings.js` | Abschnitte in einer Seitenleiste; noch keiner – ein Satz sagt, was hier hinkommt |
@@ -444,8 +456,49 @@ wahlweise `permission`, `order`, `defaultOn`) beschreibt der Kommentar oben in `
 
 ### Kopfzeile und Textfelder
 
-- Logo, Reiter, Glocke und Foto stehen **in einer Linie**; wird es eng, scrollen die Reiter
-  seitlich, statt in eine zweite Zeile umzubrechen.
+- **Nie quer scrollen, aber kompakt bleiben:** Keine Seite darf seitlich scrollen müssen.
+  - Kopfzeile: Oben steht eine Leiste mit Logo links sowie Glocke und Foto rechts. Die Reiter
+    stehen untereinander in einer **Reiter-Leiste am linken Rand** (13rem breit, CSS-Variable
+    `--sidebar-width`). Ab 40rem Breite ist sie immer zu sehen; die Leiste oben bleibt beim
+    Scrollen stehen, und `<main>` steht mittig im Platz rechts daneben. Vor der Anmeldung gibt es
+    keine Reiter und damit auch keine Leiste. Jeder Reiter hat ein **Piktogramm** vor dem Namen
+    (`shared/tab-icons.js`). Der gewählte Reiter ist fett, hinterlegt und hat links einen Balken in
+    Akzentfarbe.
+  - **Leiste ein- und ausklappen (ab 40rem):** Der Knopf ☰ oben links schaltet die Reiter-Leiste
+    zwischen ausgeklappt (Piktogramm und Name, 13rem) und **kompakt** (nur Piktogramm, 4,25rem)
+    um. Kompakt ist der Name durchsichtig, bleibt aber für Bildschirmleser im Link (`.tab-label`).
+    Fährt man mit der Maus über die kompakte Leiste (oder springt mit dem Tabulator hinein),
+    **klappt sie vorübergehend auf** und legt sich mit Schatten über den Inhalt; der Inhalt bleibt
+    stehen. Das ist nur CSS (`:hover`, `:has(:focus-visible)`) mit kurzer Verzögerung, damit sie
+    beim Vorbeifahren nicht aufspringt. Die Piktogramme stehen in beiden Zuständen an derselben
+    Stelle. Die Wahl bleibt im Browser gespeichert
+    (`timbertalk.sidebar`); das Skript im `<head>` von `index.html` setzt die Klasse
+    `sidebar-compact` auf `<html>` schon vor dem ersten Zeichnen. Der Knopf heißt für
+    Bildschirmleser „Seitenleiste verkleinern“ bzw. „vergrößern“, mit `aria-expanded`.
+  - **Handy (unter 40rem):** Die Mitteilungen der Glocke öffnen sich über die volle
+    Bildschirmbreite unter der Leiste statt an der Glocke (sonst stünden sie links über den Rand).
+  - **Handy (unter 40rem):** Die Reiter-Leiste ist versteckt und kommt als **Seitenmenü** von
+    links (`sideMenu()` in `app.js`), immer mit Piktogramm und Namen – auch wenn die Leiste am PC
+    kompakt eingestellt ist. Der Knopf ☰ links in der Leiste öffnet und schließt es; ein
+    Klick auf einen Reiter öffnet ihn und schließt das Menü, ebenso ein Klick daneben oder Escape.
+    Die Leiste (☰, Logo, Glocke, Foto) bleibt dabei sichtbar: Menü und Abdunklung beginnen an
+    ihrer Unterkante. Das Symbol des Knopfs sind drei Holzlatten mit Maserung (`slatsIcon()` in
+    `app.js`); bei offenem Menü ist es um 90° gedreht (ohne Animation, wenn das System „Bewegung
+    reduzieren“ eingestellt hat). Neben dem
+    Foto steht dort kein Nachname.
+  - Einstellungen: Unter 60rem steht die Liste der Abschnitte oben statt links, damit Tabellen
+    die volle Breite haben.
+  - Tabellen: `shared/tables.js` (`watchTables()`, aufgerufen in `app.js`) prüft jede Tabelle.
+    Passt sie nicht, versucht es der Reihe nach: (1) eng setzen (`table-tight`: weniger Abstand,
+    Text bricht zwischen Wörtern um), (2) verzichtbare Spalten ausblenden – ein Reiter markiert
+    sie am Kopf mit `data-priority="3"` (fällt zuerst weg) oder `"2"`; Spalten ohne Markierung
+    bleiben immer –, (3) nur als letzter Ausweg untereinander (`table-stacked`, Spaltenname aus
+    `data-label`). Ein Reiter muss sonst nichts tun – auch neue Tabellen sind von selbst dabei.
+    Ausnahme: Eine Tabelle mit `data-scroll="x"` ist absichtlich breiter und scrollt in ihrem
+    eigenen Bereich seitlich (die Plantafel im Kalender); `tables.js` lässt sie in Ruhe.
+- **Keine Silbentrennung:** Wörter werden nicht mit Bindestrich getrennt (kein `hyphens: auto`).
+  Umbrochen wird zwischen Wörtern; nur ein Wort, das allein nicht in die Zeile passt, wird
+  notfalls ohne Bindestrich geteilt.
 - **Oben links** steht das Logo mit dem Schriftzug TimberTalk. Es ist ein Link auf `#start` und
   ersetzt den früheren Reiter „Start“; auf der Startseite ist es unterstrichen wie ein gewählter
   Reiter.
@@ -463,10 +516,26 @@ wahlweise `permission`, `order`, `defaultOn`) beschreibt der Kommentar oben in `
 
 Alle Farben stehen als CSS-Variablen (`--text`, `--muted`, `--page`, `--card`, `--line`,
 `--accent`) oben in `style.css`. Der Rest der Datei benutzt nur diese Variablen, nie feste Werte.
+Ausnahme sind die Farben der Terminarten in der Plantafel (`--kind`, `--holiday`), die direkt bei
+der Plantafel stehen.
 
-- **Hell oder dunkel** richtet sich nach der Einstellung des Betriebssystems. Der Block
-  `@media (prefers-color-scheme: dark)` belegt die Variablen dafür neu. Einen eigenen Schalter in
-  TimberTalk gibt es bewusst nicht (Vorgabe aus dem Skill `apple-design`, `dark-mode.md`).
+- **Palette aus warmen Holztönen:** hell Birke (`--page` #f3ede3), Creme (`--card` #fffcf7),
+  Espresso (`--text` #2e241b) und Nussbaum als Akzent (`--accent` #9a4f26); dunkel Walnuss
+  (`--page` #16110d) mit Teak als Akzent (#e0a072). Die Terminarten benutzen dazu passende,
+  gedämpfte Töne (Schiefer, Moos, Pflaume, Ziegel).
+
+- **Hell oder dunkel** richtet sich in der Voreinstellung „Automatisch“ nach der Einstellung des
+  Geräts. Der Block `@media (prefers-color-scheme: dark)` belegt die Variablen dafür neu.
+- **Einstellungen → Erscheinungsbild:** Dort lässt sich statt „Automatisch“ fest „Hell“ oder
+  „Dunkel“ wählen (`shared/theme.js`, `appearance.js`). Das setzt `data-theme="light"` oder
+  `"dark"` auf `<html>` und speichert die Wahl im Browser (`localStorage`, `tt-theme`);
+  „Automatisch“ löscht den Eintrag wieder. Ein kleines Skript im `<head>` von `index.html` setzt
+  die Wahl vor dem ersten Zeichnen, damit nichts aufblitzt. Darum steht in `style.css` jede dunkle
+  Regel zweimal: `:root:not([data-theme="light"])` im Block für das dunkle Gerät und
+  `:root[data-theme="dark"]` für die feste Wahl. Wer eine dunkle Farbe ändert, ändert beide
+  Stellen. Der Skill `apple-design` rät von einer app-eigenen Wahl ab (`dark-mode.md`); deshalb
+  steht sie nicht in der Leiste, sondern in den Einstellungen, und „Automatisch“ ist die
+  Voreinstellung.
 - **Erhöhter Kontrast** (`@media (prefers-contrast: more)`) macht Grautöne und Rahmen kräftiger,
   für hell und dunkel getrennt.
 - Hinter jeder Textfarbe steht im Kommentar ihr Kontrast zum Hintergrund. Untergrenze ist 4,5:1.
@@ -547,6 +616,7 @@ Alle Befehle laufen im Ordner `backend/`.
 | F0c | Ein Modul je Reiter | `docs/features/F00c-reiter-module.md` | – | – |
 | F0d | Grundlagen für parallele Features | `docs/features/F00d-parallele-features.md` | – | – |
 | F0e | Abschnitte in gemeinsamen Reitern | `docs/features/F00e-abschnitte.md` | – | – |
+| F0f | Aussehen: Holz-Farben, Reiter-Leiste links, Erscheinungsbild | `docs/features/F00f-oberflaeche.md` | – | – |
 
 Die Anmeldung (F10) greift ins Grundgerüst ein (`main.py`, `conftest.py`, `app.js`,
 `shared/`). Ihr Inhalt steht trotzdem im Feature-Kapitel `docs/handbuch/F10-accounts.md`; hier sind
@@ -569,7 +639,7 @@ damit parallele Pull Requests nicht dieselbe Tabelle ändern. Die Liste ist der 
 | Lifespan | Code, der beim Start und beim Beenden der App einmal läuft. |
 | Migration | Schrittweise Änderung bestehender Tabellen. Kommt mit F3. |
 | CI | Automatische Prüfung auf GitHub bei jedem Pull Request. |
-| Dunkelmodus | Dunkle Darstellung, die das Betriebssystem einschaltet. Die Seite folgt ihr über `prefers-color-scheme`. |
+| Dunkelmodus | Dunkle Darstellung. Die Seite folgt dem Gerät (`prefers-color-scheme`), außer man hat in Einstellungen → Erscheinungsbild fest „Hell“ oder „Dunkel“ gewählt (`data-theme`). |
 | Fixture | Eine Test-Hilfe aus `backend/conftest.py` (`engine`, `session`, `client`, `client_as`, `anonymous_client`). Ein Test bekommt sie, indem er ihren Namen als Parameter nennt. |
 | Anmeldung | Ein Konto meldet sich mit Name oder Personalnummer und Passwort an; der Browser hält danach einen Sitzungsschlüssel im Cookie (F10). |
 | Middleware | Code, der jede Anfrage auf dem Weg hinein und jede Antwort auf dem Weg hinaus sieht – z. B. `AuditMiddleware` (F11). |

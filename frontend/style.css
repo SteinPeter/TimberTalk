@@ -1,41 +1,75 @@
-/* Gestaltung der Seite: Reiterleiste oben, darunter der gewählte Bereich.
+/* Gestaltung der Seite: oben die Leiste mit Logo, Glocke und Konto, links die Reiter, daneben
+   der gewählte Bereich.
    Alle Farben stehen als Variablen hier oben – je einmal für hell, dunkel und erhöhten Kontrast.
-   Hell oder dunkel folgt der Einstellung des Betriebssystems; einen eigenen Schalter gibt es nicht.
+   Die Palette ist aus warmen Holztönen: Birke als Hintergrund, Nussbaum als Akzent.
+   Hell oder dunkel folgt der Einstellung des Geräts („Automatisch“). In den Einstellungen →
+   Erscheinungsbild lässt sich „Hell“ oder „Dunkel“ fest wählen (shared/theme.js): Das setzt
+   data-theme="light" oder "dark" auf <html>.
+   Darum steht jede dunkle Regel zweimal – einmal für „System dunkel, nicht auf hell gestellt“,
+   einmal für „auf dunkel gestellt“. Wer eine dunkle Farbe ändert, ändert BEIDE.
    Kontrast von Text zu Hintergrund steht jeweils dahinter (mindestens 4,5:1, Ziel 7:1). */
 
 :root {
   color-scheme: light dark;
-  --text: #22201d; /* 15,3:1 auf --page */
-  --muted: #6b6560; /* 5,4:1 auf --page */
-  --page: #faf8f5;
-  --card: #ffffff;
-  --line: #e3ded7;
-  --accent: #8a5a2b; /* 5,9:1 auf --card */
+  --text: #2e241b; /* Espresso – 13,0:1 auf --page */
+  --muted: #6e5f50; /* 5,3:1 auf --page, 6,0:1 auf --card */
+  --page: #f3ede3; /* Birke */
+  --card: #fffcf7; /* Creme */
+  --line: #e2dbd4;
+  --accent: #9a4f26; /* Nussbaum – 5,8:1 auf --card; --card als Schrift darauf ebenso */
+  --sidebar-width: 0px; /* Breite der Reiter-Leiste links – 0 auf dem Handy (siehe unten) */
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --text: #f2eee9; /* 15,0:1 auf --page */
-    --muted: #b5ada4; /* 7,8:1 auf --page */
-    --page: #1c1a18;
-    --card: #272421;
-    --line: #3d3833;
-    --accent: #d6a06a; /* 6,7:1 auf --card */
+  :root:not([data-theme="light"]) {
+    --text: #f2e9dd; /* 15,6:1 auf --page */
+    --muted: #bcae9d; /* 8,6:1 auf --page, 7,8:1 auf --card */
+    --page: #16110d; /* Walnuss */
+    --card: #231b15;
+    --line: #4e3e30;
+    --accent: #e0a072; /* Teak – 7,6:1 auf --card; --card als Schrift darauf ebenso */
   }
 }
 
-/* Erhöhter Kontrast (Einstellung im Betriebssystem): kräftigere Grautöne und Rahmen. */
+/* Dieselben dunklen Werte, wenn der Knopf auf dunkel steht. */
+:root[data-theme="dark"] {
+  --text: #f2e9dd;
+  --muted: #bcae9d;
+  --page: #16110d;
+  --card: #231b15;
+  --line: #4e3e30;
+  --accent: #e0a072;
+}
+
+/* Formularfelder und Scrollbalken des Browsers passen sich ebenfalls an. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Erhöhter Kontrast (Einstellung im Betriebssystem): kräftigere Brauntöne und Rahmen.
+   Erst die hellen Werte, danach die dunklen – bei gleichem Gewicht gewinnt die spätere Regel. */
 @media (prefers-contrast: more) {
-  :root {
-    --muted: #4f4a45; /* 8,3:1 auf --page */
-    --line: #8f877e; /* 3,3:1 auf --page */
+  :root:not([data-theme="dark"]) {
+    --muted: #4a3d31; /* 9,0:1 auf --page */
+    --line: #8f7f6f; /* 3,3:1 auf --page */
   }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root {
-    --muted: #d4cdc5; /* 11,0:1 auf --page */
-    --line: #8a8279; /* 4,6:1 auf --page */
+  :root:not([data-theme="light"]) {
+    --muted: #e0d5c7; /* 13,0:1 auf --page */
+    --line: #94826f; /* 5,1:1 auf --page */
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] {
+    --muted: #e0d5c7;
+    --line: #94826f;
   }
 }
 
@@ -49,10 +83,11 @@ body {
 
 /* --- Reiterleiste --- */
 
-/* Eine Linie: Logo, Reiter, Glocke, Foto. Wird es eng, scrollen die Reiter seitlich. */
+/* Eine Linie: Logo, Reiter, Glocke, Foto. Wird es eng, brechen die Reiter in weitere Zeilen um –
+   nie seitlich scrollen. */
 .topbar {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0 0.75rem;
   padding: 0 1rem;
@@ -76,6 +111,11 @@ body {
   border-radius: 0.375rem 0.375rem 0 0;
 }
 
+/* Steht der Knopf ☰ davor, braucht das Logo keinen Ausgleich nach links. */
+.nav-toggle + .brand {
+  margin-left: 0;
+}
+
 .brand:hover {
   color: var(--accent);
 }
@@ -95,15 +135,19 @@ body {
   color: var(--accent);
 }
 
-/* Auf schmalen Bildschirmen brechen die Reiter in eine zweite Zeile um. */
+/* Die Reiter stehen untereinander in einer Leiste am linken Rand. Wie sie dorthin kommt, steht
+   unten: auf breiten Bildschirmen fest, auf dem Handy als Menü zum Aufklappen. */
 .tabs {
   display: flex;
-  flex: 1 1 auto;
+  flex-direction: column;
   flex-wrap: nowrap;
-  gap: 0 0.25rem;
+  gap: 0.25rem;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+
+/* Vor der Anmeldung gibt es keine Reiter (app.js setzt hidden) – dann auch keine leere Leiste. */
+.tabs[hidden] {
+  display: none;
 }
 
 .brand,
@@ -111,23 +155,251 @@ body {
   flex: none;
 }
 
+/* Breite Bildschirme (PC, Tablet): Die Leiste oben bleibt beim Scrollen stehen, darunter links
+   die Reiter-Leiste. Der Inhalt steht mittig im Platz rechts daneben (main, weiter unten).
+   Ohne Reiter (Anmeldung) gibt es keine Leiste, also auch keinen Abstand links. */
+@media (min-width: 40.01rem) {
+  :root:has(.tabs:not([hidden])) {
+    --sidebar-width: 13rem;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    box-sizing: border-box;
+    height: 3.5rem;
+    flex-wrap: nowrap;
+  }
+
+  .tabs {
+    position: fixed;
+    inset: 3.5rem auto 0 0;
+    box-sizing: border-box;
+    width: var(--sidebar-width);
+    padding: 1rem 0.75rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--card);
+    border-right: 1px solid var(--line);
+    transition: width 0.2s ease, padding 0.2s ease;
+  }
+
+  main {
+    transition: margin-left 0.2s ease;
+  }
+
+  /* Kompakt (Knopf ☰ oben links, app.js setzt sidebar-compact auf <html>): nur die Piktogramme.
+     Sie stehen an derselben Stelle wie ausgeklappt (gleicher Abstand links), so springt beim
+     Aufklappen nichts. Der Name bleibt für Bildschirmleser im Link, nur durchsichtig; was über
+     den Rand ragt, schneidet die Leiste ab (overflow-x: hidden). */
+  :root.sidebar-compact:has(.tabs:not([hidden])) {
+    --sidebar-width: 4.25rem;
+  }
+
+  .sidebar-compact .tab-label {
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+
+  /* Kompakt und mit der Maus darüber (oder per Tabulator hineingesprungen): Die Leiste klappt
+     vorübergehend auf und legt sich mit Schatten über den Inhalt – der Inhalt bleibt stehen, weil
+     --sidebar-width gleich bleibt. Die kleine Verzögerung verhindert, dass sie beim bloßen
+     Vorbeifahren aufspringt; Zuklappen geht sofort. Nach einem Mausklick bleibt sie nicht offen
+     (:focus-visible gilt nur für die Tastatur). */
+  .sidebar-compact .tabs:hover,
+  .sidebar-compact .tabs:has(:focus-visible) {
+    width: 13rem;
+    box-shadow: 0.5rem 0 1.5rem rgb(0 0 0 / 15%);
+    transition-delay: 0.15s;
+  }
+
+  .sidebar-compact .tabs:hover .tab-label,
+  .sidebar-compact .tabs:has(:focus-visible) .tab-label {
+    opacity: 1;
+    transition-delay: 0.25s;
+  }
+}
+
+@media (min-width: 40.01rem) and (prefers-reduced-motion: reduce) {
+  .tabs,
+  .tab-label,
+  main {
+    transition: none;
+  }
+}
+
+/* Knopf ☰ oben links (app.js, sideMenu()): auf breiten Bildschirmen klappt er die Reiter-Leiste
+   ein und aus, auf dem Handy öffnet er das Seitenmenü (siehe unten). */
+.nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: -0.5rem;
+  padding: 0;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.nav-toggle:hover {
+  background: var(--page);
+}
+
+.nav-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Drei Holzlatten (app.js, slatsIcon): Latten in Textfarbe, Maserung in der Farbe der Leiste.
+   Geöffnet dreht sich das Symbol um 90° – so sieht man, dass das Menü offen ist. */
+.nav-toggle-icon {
+  width: 1.6rem;
+  height: 1.6rem;
+  transition: transform 0.2s ease;
+}
+
+.nav-slat {
+  fill: currentColor;
+}
+
+.nav-grain {
+  fill: none;
+  stroke: var(--card);
+  stroke-width: 0.7;
+  stroke-linecap: round;
+}
+
+.nav-toggle:hover .nav-grain {
+  stroke: var(--page); /* der Knopf ist beim Darüberfahren hinterlegt */
+}
+
+.nav-open .nav-toggle-icon {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-toggle-icon {
+    transition: none;
+  }
+}
+
+.nav-backdrop {
+  display: none;
+}
+
+/* Handy: Die Reiter stehen in einem Menü, das von links hereinkommt (app.js, sideMenu()).
+   Der gewählte Reiter ist fett und hat links einen Balken – nicht nur Farbe. */
+@media (max-width: 40rem) {
+  .nav-toggle {
+    display: inline-flex;
+  }
+
+  .brand {
+    margin-left: 0;
+  }
+
+  /* Oben ist wenig Platz: nur Foto bzw. Initialen, ohne Nachnamen daneben (der Knopf heißt für
+     Bildschirmleser weiter „Konto von …“). */
+  .account-button .account-name {
+    display: none;
+  }
+
+  /* Die Leiste liegt über Menü und Abdunklung – sie bleibt sichtbar und bedienbar. */
+  .topbar {
+    position: relative;
+    z-index: 50;
+    flex-wrap: nowrap;
+    padding-bottom: 0;
+  }
+
+  /* Das Menü beginnt unter der Leiste; die genaue Oberkante setzt app.js beim Öffnen. */
+  .tabs {
+    position: fixed;
+    inset: 3.5rem auto 0 0;
+    z-index: 40;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    flex-basis: auto;
+    gap: 0.25rem;
+    width: min(18rem, 85vw);
+    padding: 1rem 0.75rem;
+    overflow-y: auto;
+    background: var(--card);
+    border-right: 1px solid var(--line);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0.2s;
+  }
+
+  .nav-open .tabs {
+    transform: none;
+    visibility: visible;
+  }
+
+  .nav-backdrop:not([hidden]) {
+    position: fixed;
+    inset: 3.5rem 0 0 0;
+    z-index: 35;
+    display: block;
+    background: rgb(0 0 0 / 40%);
+  }
+}
+
+@media (max-width: 40rem) and (prefers-reduced-motion: reduce) {
+  .tabs {
+    transition: none;
+  }
+}
+
+/* Ein Reiter: Piktogramm und Name in einer Zeile, so hoch wie ein Fingertipp (44 px). */
 .tabs a {
-  padding: 0.75rem 0.55rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  white-space: nowrap;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.6rem;
   color: var(--muted);
   text-decoration: none;
-  white-space: nowrap;
-  border-bottom: 3px solid transparent;
+  border-left: 3px solid transparent;
+  border-radius: 0.375rem;
+}
+
+/* Piktogramm eines Reiters (shared/tab-icons.js): Linien in der Farbe des Textes. */
+.tab-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .tabs a:hover {
   color: var(--text);
+  background: var(--page);
 }
 
-/* Der gewählte Reiter: app.js setzt aria-current="page". */
+.tabs a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Der gewählte Reiter (app.js setzt aria-current="page"): fett, hinterlegt und links ein Balken
+   in Akzentfarbe – nicht nur Farbe. */
 .tabs a[aria-current="page"] {
   color: var(--text);
   font-weight: 600;
-  border-bottom-color: var(--accent);
+  background: var(--page);
+  border-left-color: var(--accent);
 }
 
 /* Rechts in der Leiste: wer angemeldet ist, und „Abmelden“ (F10). */
@@ -326,6 +598,21 @@ body {
   box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 20%);
 }
 
+/* Handy: Die Liste ist nicht an die Glocke gehängt (sie stünde links über den Rand), sondern
+   liegt über die volle Breite unter der Leiste; ihre Oberkante setzt notifications.js. */
+@media (max-width: 40rem) {
+  .notify-panel {
+    position: fixed;
+    right: 0;
+    left: 0;
+    width: auto;
+    max-height: calc(100dvh - 4rem);
+    border-right: 0;
+    border-left: 0;
+    border-radius: 0 0 0.5rem 0.5rem;
+  }
+}
+
 .notify-list {
   margin: 0;
   padding: 0;
@@ -333,7 +620,10 @@ body {
 }
 
 .notify-list li {
-  padding: 0.6rem 0.9rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem 0.4rem 0.6rem 0.9rem;
   font-size: 0.9rem;
   border-bottom: 1px solid var(--line);
 }
@@ -368,6 +658,31 @@ body {
   color: var(--muted);
 }
 
+.notify-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ✕ zum Entfernen: unauffällig, aber groß genug zum Treffen (44 × 44 px). */
+.notify-remove {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.6rem 0;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.notify-remove:hover,
+.notify-remove:focus-visible {
+  color: var(--text);
+  background: var(--line);
+}
+
 .account-name {
   color: var(--muted);
   font-size: 0.9rem;
@@ -375,9 +690,12 @@ body {
 
 /* --- Bereiche --- */
 
+/* Mittig im Platz rechts neben der Reiter-Leiste: Links bleibt mindestens die Leiste frei, der
+   Rest verteilt sich gleich auf beide Seiten (50rem = 48rem Inhalt + 2 × 1rem Rand).
+   Auf dem Handy ist --sidebar-width 0 – dann steht der Inhalt einfach mittig. */
 main {
   max-width: 48rem;
-  margin: 0 auto;
+  margin: 0 auto 0 max(var(--sidebar-width), calc((100% + var(--sidebar-width) - 50rem) / 2));
   padding: 2rem 1rem;
 }
 
@@ -488,8 +806,9 @@ h1 {
   min-width: 0;
 }
 
-/* Auf schmalen Bildschirmen steht die Seitenleiste als Zeile über dem Abschnitt. */
-@media (max-width: 40rem) {
+/* Wird es eng, steht die Seitenleiste als Zeile über dem Abschnitt – so hat der Abschnitt (und
+   seine Tabellen) die volle Breite. */
+@media (max-width: 60rem) {
   .sections-sidebar {
     grid-template-columns: 1fr;
     gap: 1rem;
@@ -955,10 +1274,27 @@ h1 {
   gap: 0.5rem;
 }
 
+/* Die Kalenderwoche groß, der Zeitraum klein daneben. */
 .planning-week {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
   margin: 0;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.planning-week-number {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.planning-week-range {
+  color: var(--muted);
+}
+
+.planning-board thead .planning-corner {
+  color: var(--text);
+  font-size: 1rem;
 }
 
 .planning-actions select {
@@ -976,10 +1312,10 @@ h1 {
   display: none;
 }
 
-/* Die Plantafel ist breiter als <main>; sie darf bis an den Rand gehen und scrollt sonst seitlich.
-   Die Namen bleiben beim Scrollen links stehen. */
+/* Die Plantafel ist breiter als <main>; sie darf bis an den Rand gehen (links bis an die
+   Reiter-Leiste) und scrollt sonst seitlich. Die Namen bleiben beim Scrollen links stehen. */
 .planning-board-wrap {
-  margin-inline: calc(50% - min(50vw, 40rem));
+  margin-inline: calc(50% - min((100vw - var(--sidebar-width)) / 2, 40rem));
   padding-inline: 1rem;
 }
 
@@ -1007,7 +1343,7 @@ h1 {
 
 .planning-board td {
   background: var(--card);
-  height: 4.5rem;
+  height: 3.5rem;
 }
 
 .planning-person {
@@ -1042,21 +1378,57 @@ h1 {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
-/* Ein Termin: links ein Balken. Abwesenheit (Urlaub, krank, Schule) gestrichelt und grau. */
+/* Farben je Terminart (planning.js setzt planning-kind-<art>). Der Balken links und ein leichter
+   Hauch im Hintergrund zeigen die Art; die Legende über der Woche nennt sie mit Namen.
+   Kontrast des Balkens zur Karte: hell und dunkel mindestens 4,5:1 (Grafik braucht 3:1).
+   Bewusst nicht die Akzentfarbe: die bedeutet „klickbar“.
+   Gedämpfte Töne passend zur Holz-Palette; Berufsschule bleibt Oliv-Ocker, damit sie sich vom
+   Nussbaum-Akzent abhebt. */
+.planning-kind-job { --kind: #3c5f7d; } /* Baustelle: Schiefer, 6,6:1 */
+.planning-kind-workshop { --kind: #4d6b2c; } /* Werkstatt: Moos, 5,9:1 */
+.planning-kind-appointment { --kind: #7b4c6c; } /* Termin, Beratung, Besichtigung: Pflaume, 6,6:1 */
+.planning-kind-vacation { --kind: #6e5f50; } /* Urlaub: Holzgrau, 6,0:1 */
+.planning-kind-sick { --kind: #a83a2c; } /* Krank: Ziegel, 6,2:1 */
+.planning-kind-school { --kind: #8a6500; } /* Berufsschule: Ocker, 5,2:1 */
+:root { --holiday: #b02a6b; } /* Feiertag: Magenta, 6,1:1 */
+
+/* Dunkel – zweimal wie oben bei den Farben: System dunkel oder Knopf auf dunkel. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .planning-kind-job { --kind: #8fb3d1; }
+  :root:not([data-theme="light"]) .planning-kind-workshop { --kind: #a5c37e; }
+  :root:not([data-theme="light"]) .planning-kind-appointment { --kind: #d3a5c4; }
+  :root:not([data-theme="light"]) .planning-kind-vacation { --kind: #bcae9d; }
+  :root:not([data-theme="light"]) .planning-kind-sick { --kind: #ec8a78; }
+  :root:not([data-theme="light"]) .planning-kind-school { --kind: #e0b85a; }
+  :root:not([data-theme="light"]) { --holiday: #ee8cbc; }
+}
+
+:root[data-theme="dark"] .planning-kind-job { --kind: #8fb3d1; }
+:root[data-theme="dark"] .planning-kind-workshop { --kind: #a5c37e; }
+:root[data-theme="dark"] .planning-kind-appointment { --kind: #d3a5c4; }
+:root[data-theme="dark"] .planning-kind-vacation { --kind: #bcae9d; }
+:root[data-theme="dark"] .planning-kind-sick { --kind: #ec8a78; }
+:root[data-theme="dark"] .planning-kind-school { --kind: #e0b85a; }
+:root[data-theme="dark"] { --holiday: #ee8cbc; }
+
+/* Ein Termin: links ein Balken in der Farbe seiner Art, nur der Name – höchstens zwei Zeilen
+   (zu lang: „…“, ganz im Tooltip).
+   Abwesenheit (Urlaub, krank, Schule) zusätzlich gestrichelt. */
 .planning-chip {
   display: block;
   box-sizing: border-box;
   width: 100%;
+  min-height: 1.75rem;
   margin-bottom: 0.25rem;
-  padding: 0.25rem 0.4rem;
+  padding: 0.2rem 0.4rem;
   font: inherit;
   font-size: 0.8125rem;
   line-height: 1.3;
   color: var(--text);
   text-align: left;
-  background: var(--page);
+  background: color-mix(in srgb, var(--kind, var(--line)) 12%, var(--card));
   border: 1px solid var(--line);
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--kind, var(--line));
   border-radius: 0.25rem;
 }
 
@@ -1064,12 +1436,151 @@ button.planning-chip {
   cursor: pointer;
 }
 
-button.planning-chip:hover {
-  border-color: var(--accent);
+button.planning-chip:hover,
+.planning-chip-card:hover {
+  border-color: var(--kind, var(--accent));
+}
+
+/* Tagesansicht mit Planungsrecht: Das Kärtchen ist kein Knopf (es enthält den Link zu Google
+   Maps), aber ganz anklickbar; der Name darin ist der Knopf für Tastatur und Bildschirmleser. */
+.planning-chip-card {
+  cursor: pointer;
+}
+
+.planning-chip-edit {
+  display: block;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* Im Dialog unter dem Feld „Ort“. */
+.planning-route {
+  margin: 0.25rem 0 0;
 }
 
 .planning-chip-absence {
-  border-left: 4px dashed var(--muted);
+  border-left-style: dashed;
+}
+
+/* Feiertag: Spalte bzw. Tag farbig hinterlegt, der Name steht im Kopf. */
+.planning-board th.planning-holiday,
+.planning-board td.planning-holiday,
+.planning-day.planning-holiday {
+  background: color-mix(in srgb, var(--holiday) 12%, var(--card));
+}
+
+.planning-holiday-name {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
+  border-left: 3px solid var(--holiday);
+  padding-left: 0.35rem;
+}
+
+/* Legende der Farben unter der Leiste – zugleich der Filter (planning.js, fillLegend()). */
+.planning-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: -0.25rem 0 1rem;
+  padding: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  list-style: none;
+}
+
+.planning-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.planning-swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  background: color-mix(in srgb, var(--kind) 25%, var(--card));
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--kind);
+  border-radius: 0.15rem;
+}
+
+.planning-swatch-holiday {
+  --kind: var(--holiday);
+}
+
+/* Eine Terminart als Filterknopf: eine Kapsel mit Farbkästchen und Namen. Gedrückt
+   (aria-pressed="true") hat sie einen Haken, einen Rahmen in Akzentfarbe und fette Schrift –
+   nicht nur Farbe. Auf Touch-Geräten so hoch wie ein Fingertipp (44 px). */
+.planning-filter,
+.planning-filter-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.7rem;
+  font: inherit;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.planning-filter:hover {
+  color: var(--text);
+  background: var(--card);
+}
+
+.planning-filter[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--text);
+  background: var(--card);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.planning-filter[aria-pressed="true"]::before {
+  content: "✓";
+  color: var(--accent);
+}
+
+.planning-filter-reset {
+  font-weight: 600;
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.planning-filter-reset:hover {
+  background: var(--card);
+}
+
+.planning-filter:focus-visible,
+.planning-filter-reset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* „Feiertag“ ist nur Erklärung, kein Filter: ohne Rahmen, aber gleich hoch wie die Knöpfe. */
+.planning-legend-note {
+  min-height: 2.25rem;
+  padding-inline: 0.35rem;
+}
+
+@media (hover: none) {
+  .planning-filter,
+  .planning-filter-reset {
+    min-height: 2.75rem;
+  }
 }
 
 .planning-chip-kind {
@@ -1080,8 +1591,30 @@ button.planning-chip:hover {
 }
 
 .planning-chip-title {
-  display: block;
+  display: -webkit-box;
+  overflow: hidden;
   font-weight: 600;
+  /* Kein Trennstrich: umbrochen wird zwischen Wörtern; nur ein Wort, das allein nicht in die
+     Zeile passt, wird notfalls geteilt. */
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Ohne Planungsrecht: Klick auf den Namen klappt die Einzelheiten auf. */
+details.planning-chip summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details.planning-chip summary::-webkit-details-marker {
+  display: none;
+}
+
+details.planning-chip[open] .planning-chip-title {
+  -webkit-line-clamp: unset;
+  line-clamp: none;
 }
 
 .planning-chip-detail {
@@ -1089,13 +1622,15 @@ button.planning-chip:hover {
   color: var(--muted);
 }
 
-/* Das + in jeder Zelle: zum Eintragen für diese Person an diesem Tag. */
+/* Das + in jeder Zelle: zum Eintragen für diese Person an diesem Tag. Es erscheint erst, wenn
+   die Maus über der Zelle steht oder es per Tastatur den Fokus hat – so bleibt die Tafel ruhig.
+   Auf Touch-Geräten (ohne Maus) ist es immer zu sehen. */
 .planning-add {
   width: 100%;
   min-height: 1.75rem;
   padding: 0;
   font: inherit;
-  color: var(--muted);
+  color: transparent;
   background: transparent;
   border: 1px dashed transparent;
   border-radius: 0.25rem;
@@ -1108,6 +1643,12 @@ button.planning-chip:hover {
   border-color: var(--line);
 }
 
+@media (hover: none) {
+  .planning-add {
+    color: var(--muted);
+  }
+}
+
 .planning-board button:focus-visible,
 .planning-list button:focus-visible,
 .planning-dialog :focus-visible {
@@ -1115,15 +1656,28 @@ button.planning-chip:hover {
   outline-offset: 2px;
 }
 
-/* Persönlicher Kalender: die Woche als Liste nach Tagen. */
+/* Persönlicher Kalender: die Woche als Raster, ein Kästchen je Tag; schmal untereinander. */
 .planning-list h2 {
   margin: 0 0 0.5rem;
   font-size: 1.125rem;
 }
 
+.planning-week-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+}
+
 .planning-day {
-  padding: 0.5rem 0 0.75rem;
-  border-top: 1px solid var(--line);
+  min-height: 5rem;
+  padding: 0.5rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.planning-day.planning-today {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .planning-day h3 {
@@ -1136,8 +1690,7 @@ button.planning-chip:hover {
 }
 
 .planning-day .planning-chip {
-  max-width: 32rem;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .planning-free {
@@ -1145,9 +1698,326 @@ button.planning-chip:hover {
   color: var(--muted);
 }
 
+/* Tag | Woche | Monat: drei Knöpfe in einem Rahmen. Der gewählte (aria-pressed="true") ist in
+   Akzentfarbe gefüllt und fett – nicht nur Farbe. --card als Schrift auf --accent: 5,8:1 hell,
+   7,6:1 dunkel. */
+.planning-range {
+  display: inline-flex;
+  padding: 0.15rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.planning-range button {
+  min-height: 2.4rem;
+  min-width: 4rem;
+  padding: 0.3rem 0.75rem;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.planning-range button:hover {
+  background: var(--page);
+}
+
+.planning-range button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--card);
+  background: var(--accent);
+}
+
+.planning-range button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Handy: die Knöpfe zum Blättern etwas enger, damit auch „‹ Vormonat · Heute · Folgemonat ›“ in
+   eine Zeile passt (Höhe bleibt 44 px). */
+@media (max-width: 40rem) {
+  .planning-nav .button-quiet {
+    padding-inline: 0.7rem;
+  }
+}
+
+/* Tagesansicht: Die Termine zeigen ihre Einzelheiten gleich mit, der Name wird nicht
+   abgeschnitten. */
+.planning-chip-full {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.planning-chip-full .planning-chip-title {
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+}
+
+/* Tag und Woche: ein langer Streifen aus Tagesspalten (planning.js, showStrip()), der seitlich
+   scrollt. Die Breiten setzt planning.js: --planning-name (Namensspalte), --planning-col (ein Tag)
+   und --planning-days (wie viele Tage geladen sind). Eingerastet wird in planning.js (settle()),
+   nicht mit CSS scroll-snap – das bräuchte eine halbe Spalte Auslenkung. Ohne sichtbaren
+   Scrollbalken; zum Blättern gibt es auch die Knöpfe. overscroll-behavior verhindert, dass der
+   Browser beim Wischen am Rand „Zurück“ auslöst. overflow-anchor: none, weil planning.js die
+   Scrollposition selbst nachrückt, wenn vorne Tage dazukommen – der Browser soll das nicht
+   zusätzlich tun. */
+.planning-strip {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overflow-anchor: none;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.planning-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* Woche auf der Plantafel: Der Streifen geht bis 1rem vor den Rand. */
+.planning-strip.planning-board-wrap {
+  margin-inline: calc(50% - min((100vw - var(--sidebar-width)) / 2 - 1rem, 39rem));
+  padding-inline: 0;
+}
+
+.planning-strip .planning-board {
+  width: calc(var(--planning-name) + var(--planning-days) * var(--planning-col));
+  min-width: 0;
+}
+
+/* border-box: Die Breite schließt Innenabstand und Rand ein – sonst wären die Spalten breiter
+   als berechnet und der Streifen rastete schief ein. */
+.planning-strip .planning-board th,
+.planning-strip .planning-board td {
+  box-sizing: border-box;
+}
+
+.planning-strip .planning-board thead th {
+  width: var(--planning-col);
+}
+
+.planning-strip .planning-board .planning-person {
+  width: var(--planning-name);
+}
+
+/* Der Montag nennt im Kopf seine Kalenderwoche – vorne steht nicht immer ein Montag. */
+.planning-week-start {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Persönlicher Kalender im Streifen: die Tage als Spalten nebeneinander. */
+.planning-strip .planning-week-grid {
+  display: flex;
+  gap: 0;
+  width: calc(var(--planning-days) * var(--planning-col));
+}
+
+/* min-width: 0 – ein langes Wort darf eine Spalte nicht breiter machen (es bricht um). */
+.planning-strip .planning-day {
+  flex: 0 0 var(--planning-col);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  border-radius: 0;
+  border-left-width: 0;
+}
+
+.planning-strip .planning-day:first-child {
+  border-left-width: 1px;
+}
+
+/* Monat: Die Monate stehen untereinander in einem eigenen Scrollbereich (planning.js,
+   showMonths()), oben fest die Wochentage. So bleiben Leiste und Knöpfe darüber erreichbar,
+   egal wie weit man scrollt. */
+.planning-content > h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+/* position: relative – damit die Lage der Monate (offsetTop) vom Anfang des Bereichs aus zählt. */
+.planning-months {
+  position: relative;
+  height: calc(100dvh - 5rem);
+  min-height: 24rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.planning-month-weekdays {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+
+.planning-month-weekdays span {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.planning-month-name {
+  margin: 1rem 0.5rem 0.5rem;
+  font-size: 1.125rem;
+}
+
+/* Ein Monat als Raster Mo–So, die Linien dazwischen sind der Hintergrund des Rasters. */
+
+.planning-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+
+/* Felder vor dem Ersten: leer, im Hintergrund der Seite. */
+.planning-month-blank {
+  background: var(--page);
+}
+
+.planning-month-day {
+  position: relative;
+  min-width: 0;
+  min-height: 7rem;
+  padding: 0.25rem 0.35rem 0.35rem;
+  background: var(--card);
+}
+
+
+.planning-month-day.planning-holiday {
+  background: color-mix(in srgb, var(--holiday) 12%, var(--card));
+}
+
+.planning-month-day.planning-today {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Die Zahl des Tages – ein runder Knopf, heute in Akzentfarbe gefüllt. */
+.planning-month-date {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.15rem;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.planning-month-date:hover {
+  background: var(--page);
+}
+
+.planning-today .planning-month-date {
+  color: var(--card);
+  background: var(--accent);
+}
+
+.planning-month-day .planning-chip {
+  min-height: 1.5rem;
+  margin-bottom: 0.2rem;
+  font-size: 0.75rem;
+}
+
+.planning-month-day .planning-chip-title {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.planning-month-day .planning-holiday-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planning-month-more {
+  min-height: 1.5rem;
+  padding: 0 0.2rem;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.planning-months button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Handy: Für Namen ist kein Platz. Die Termine werden zu Farbstrichen, und der ganze Tag ist der
+   Knopf, der ihn öffnet (dort stehen dann Namen, Zeit und Ort). Bildschirmleser hören im Namen
+   des Knopfs, wie viele Termine der Tag hat. */
+@media (max-width: 40rem) {
+  .planning-month-day {
+    min-height: 3.75rem;
+    padding: 0.15rem;
+  }
+
+  .planning-month-weekdays span {
+    padding: 0.3rem 0.15rem;
+    text-align: center;
+  }
+
+  .planning-month-date {
+    display: flex;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin: 0 auto 0.15rem;
+    font-size: 0.875rem;
+  }
+
+  .planning-month-date::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  .planning-month-day .planning-chip {
+    min-height: 0;
+    height: 0.3rem;
+    margin: 0 0 0.15rem;
+    padding: 0;
+    background: var(--kind);
+    border: 0;
+    border-radius: 0.15rem;
+  }
+
+  .planning-month-day .planning-chip-title,
+  .planning-month-day .planning-holiday-name,
+  .planning-month-more {
+    display: none;
+  }
+}
+
 /* Der Dialog „Termin eintragen“. */
 .planning-dialog,
-.accounts-dialog {
+.accounts-dialog,
+.timeaccount-dialog {
   width: min(32rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   padding: 0;
@@ -1157,7 +2027,8 @@ button.planning-chip:hover {
 }
 
 .planning-dialog::backdrop,
-.accounts-dialog::backdrop {
+.accounts-dialog::backdrop,
+.timeaccount-dialog::backdrop {
   background: rgb(0 0 0 / 40%);
 }
 
@@ -1600,14 +2471,23 @@ textarea {
   gap: 0.5rem 1rem;
 }
 
+/* Karten wie Mauersteine: Spalten füllen die Breite (auto-fit), Zeilen sind nur 0,25rem hoch.
+   start.js gibt jeder Karte so viele Zeilen, wie ihr Inhalt braucht – der Abstand nach unten
+   steckt im margin-bottom der Karte. */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+  grid-auto-rows: 0.25rem;
+  column-gap: 1rem;
   align-items: start;
 }
 
+.dashboard-grid > .empty {
+  grid-column: 1 / -1;
+}
+
 .dashboard-card {
+  margin-bottom: 1rem;
   padding: 0.75rem 1rem 1rem;
   background: var(--card);
   border: 1px solid var(--line);
@@ -1679,6 +2559,11 @@ textarea {
   margin-top: 0;
 }
 
+.dashboard-when {
+  display: block;
+  color: var(--muted);
+}
+
 .dashboard-move {
   display: flex;
   gap: 0.25rem;
@@ -1723,6 +2608,102 @@ textarea {
 .accounts-rights-list .form-check {
   margin-top: 0;
   min-height: 2.5rem;
+}
+
+/* „Rechte dieser Person“: je Funktionsbereich ein aufklappbarer Block. */
+.accounts-rights-list > li {
+  display: block;
+}
+
+.accounts-rights-area summary {
+  display: flex;
+  list-style: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Pfeil wie in „Rollen und Rechte“: ▸ zu, ▾ offen. */
+.accounts-rights-area summary::-webkit-details-marker {
+  display: none;
+}
+
+.accounts-rights-area summary::before {
+  content: "▸";
+  width: 1rem;
+  color: var(--muted);
+}
+
+.accounts-rights-area[open] summary::before {
+  content: "▾";
+}
+
+.accounts-rights-area summary .accounts-rights-tag {
+  margin-left: auto;
+}
+
+.accounts-rights-area ul {
+  margin: 0 0 0.5rem;
+  padding: 0 0 0 1rem;
+  list-style: none;
+}
+
+.accounts-rights-area ul li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* „Rollen und Rechte“: je Funktionsbereich eine Kopfzeile, die auf- und zuklappt. */
+.accounts-roles .accounts-area th {
+  padding: 0;
+  background: var(--page);
+}
+
+.accounts-area-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.accounts-area-toggle:hover {
+  background: var(--card);
+}
+
+.accounts-area-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.accounts-area-arrow {
+  width: 1rem;
+  color: var(--muted);
+}
+
+.accounts-area-count {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.accounts-roles tr[hidden] {
+  display: none;
 }
 
 .accounts-rights-tag {
@@ -1775,4 +2756,805 @@ textarea {
   border-left: 4px solid var(--accent);
   background: var(--page);
   border-radius: 0.375rem;
+}
+
+/* --- Zeitkonto und Personal: Stunden- und Urlaubskonto (features/employees/, F14) ---
+   Beide Reiter des Features nutzen die Klassen employees-… aus employees/cards.js. */
+
+.employees-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.employees-year {
+  min-width: 3.5rem;
+  font-size: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.employees-toolbar .button-quiet {
+  min-width: 2.75rem;
+}
+
+.employees-back {
+  margin-bottom: 0.5rem;
+}
+
+.employees-content h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+.employees-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.employees-card {
+  padding: 0.75rem 1rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.employees-card h3,
+.employees-form h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+/* Die große Zahl und daneben ein Knopf (z. B. „Urlaub beantragen“); schmal untereinander. */
+.employees-big-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+/* Die eine Zahl, auf die es ankommt: groß. Darunter in Worten, was sie bedeutet. */
+.employees-big {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.employees-sub {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+/* Minus zusätzlich in Akzentfarbe – das Zeichen „−“ steht immer dabei. */
+.employees-minus {
+  color: var(--accent);
+}
+
+.employees-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3rem 1rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.employees-facts dt {
+  color: var(--muted);
+}
+
+.employees-facts dd {
+  margin: 0;
+  text-align: right;
+}
+
+.employees-card .form-hint {
+  margin-top: 0.75rem;
+}
+
+.employees-card a {
+  color: var(--accent);
+}
+
+.employees-form {
+  margin-top: 1rem;
+}
+
+.employees-number {
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.employees-name {
+  min-height: 2.75rem;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.2em;
+}
+
+.employees-name:hover,
+.employees-name:focus-visible {
+  text-decoration-color: var(--accent);
+}
+
+.employees-name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- Feiertage (features/settings/sections/holidays.js, F15) --- */
+
+.holidays-state {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.holidays-year {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.holidays-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.holidays-list li {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 1rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* --- Urlaub beantragen im Zeitkonto (features/timeaccount/absence.js, F14) --- */
+
+.timeaccount-absence {
+  margin-top: 1.5rem;
+}
+
+.timeaccount-absence h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+.timeaccount-absence [hidden] {
+  display: none;
+}
+
+.timeaccount-requests {
+  max-width: 36rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeaccount-request {
+  margin-bottom: 0.5rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.375rem;
+}
+
+/* Entschiedene Anträge treten zurück: gestrichelt und grau – der Status steht dabei. */
+.timeaccount-request-approved,
+.timeaccount-request-rejected {
+  border-left-style: dashed;
+  border-left-color: var(--muted);
+}
+
+.timeaccount-request-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.timeaccount-request-status {
+  color: var(--muted);
+}
+
+.timeaccount-request p {
+  margin: 0.25rem 0 0;
+}
+
+.timeaccount-request-note {
+  white-space: pre-line;
+}
+
+.timeaccount-request .button-quiet {
+  min-height: 2.25rem;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.75rem;
+}
+
+/* Live-Anzeige im Fenster „Urlaub beantragen“: der Resturlaub zählt beim Eingeben herunter. */
+.timeaccount-live {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.timeaccount-live .employees-sub {
+  margin: 0;
+}
+
+.timeaccount-live .employees-big {
+  margin: 0.1rem 0;
+}
+
+/* --- Tabellen ohne Querscrollen (shared/tables.js) ---
+   Passt eine Tabelle nicht, versucht tables.js der Reihe nach: eng setzen, verzichtbare Spalten
+   ausblenden, und nur als letzten Ausweg untereinander. */
+
+/* Stufe 1: eng – weniger Abstand, Text darf zwischen Wörtern umbrechen (nicht mitten im Wort,
+   und Knöpfe nie). */
+.table-tight th,
+.table-tight td {
+  padding: 0.3rem 0.25rem;
+  white-space: normal !important;
+}
+
+.table-tight .button,
+.table-tight .button-quiet {
+  white-space: nowrap;
+}
+
+.table-tight .button-quiet {
+  padding-inline: 0.5rem;
+}
+
+/* Die Plantafel bleibt dabei mindestens so breit, dass ein Tag lesbar ist. */
+.table-tight.planning-board {
+  min-width: 40rem;
+}
+
+/* „Rollen und Rechte“ eng (Handy): Rollennamen hochkant, damit sechs Häkchen-Spalten
+   nebeneinander passen. */
+.table-tight.accounts-roles thead .accounts-check {
+  padding: 0.4rem 0;
+  vertical-align: bottom;
+  text-align: center;
+}
+
+.table-tight.accounts-roles thead .accounts-check {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.table-tight.accounts-roles .accounts-permission {
+  font-size: 0.8125rem;
+}
+
+.table-tight.accounts-roles td.accounts-check {
+  width: 2.25rem;
+  padding: 0;
+  text-align: center;
+}
+
+/* Stufe 2: Spalten mit data-priority ausgeblendet. */
+.table-hide-col {
+  display: none !important;
+}
+
+/* Stufe 3, letzter Ausweg: jede Zeile ein Block, jede Zelle eine Zeile „Spaltenname – Wert“. */
+.table-stacked,
+.table-stacked tbody,
+.table-stacked tfoot,
+.table-stacked tr {
+  display: block;
+  width: 100%;
+  min-width: 0 !important;
+}
+
+.table-stacked thead {
+  display: none;
+}
+
+.table-stacked tr {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.table-stacked td,
+.table-stacked tbody th,
+.table-stacked tfoot th {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  flex-wrap: wrap;
+  min-height: 0;
+  height: auto;
+  padding: 0.15rem 0.6rem;
+  text-align: right !important;
+  border: 0;
+}
+
+.table-stacked tbody th[scope="row"],
+.table-stacked tbody th[scope="rowgroup"] {
+  font-weight: 600;
+  text-align: left !important;
+}
+
+.table-stacked td::before {
+  content: attr(data-label);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+}
+
+.table-stacked td[data-label=""]::before {
+  content: none;
+}
+
+/* Plantafel untereinander (Handy): je Person ein Block, darin nur die Tage mit Terminen.
+   Neue Termine trägt man dann über „Termin eintragen“ ein. */
+.table-stacked.planning-board td:not(:has(.planning-chip)) {
+  display: none;
+}
+
+.table-stacked.planning-board .planning-add {
+  display: none;
+}
+
+.table-stacked.planning-board td {
+  position: relative;
+  display: block;
+  min-height: 0;
+  padding: 0.15rem 0.6rem 0.15rem 6rem;
+  text-align: left !important;
+}
+
+/* Der Tag steht links, die Termine rechts daneben untereinander. */
+.table-stacked.planning-board td::before {
+  position: absolute;
+  top: 0.3rem;
+  left: 0.6rem;
+  width: 5.25rem;
+}
+
+.table-stacked.planning-board td.planning-today {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.table-stacked .planning-person {
+  position: static;
+  width: auto;
+}
+
+/* --- Erscheinungsbild (features/settings/sections/appearance.js) ---
+   Drei Optionen untereinander; der Hinweis steht klein unter dem Namen. */
+
+.appearance-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.appearance-choices legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+/* Der Radioknopf in Akzentfarbe und fest in der Breite (sonst drückt ihn ein langer Hinweis
+   auf dem Handy zusammen). */
+.appearance-choice input {
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.appearance-choice span {
+  display: flex;
+  flex-direction: column;
+}
+
+.appearance-choice .form-hint {
+  margin: 0;
+}
+
+/* --- Adressen als Link zu Google Maps (shared/maps.js) ---
+   Stecknadel und Adresse in Akzentfarbe (Akzent = „klickbar“), unterstrichen. Auf Touch-Geräten
+   etwas höher, damit man sie gut trifft. */
+
+.address-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+
+.address-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.address-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 0.2rem;
+}
+
+.address-pin {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: none) {
+  .address-link {
+    padding-block: 0.3rem;
+  }
+}
+
+/* --- Projekte (features/projects/, F3) --- */
+
+/* Formulare, Knöpfe und Meldungen nutzen die gemeinsamen Klassen form-… und button…. */
+.projects-root [hidden] {
+  display: none;
+}
+
+.projects-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.projects-header h1 {
+  margin: 0;
+}
+
+.projects-form {
+  margin-bottom: 1.5rem;
+}
+
+.projects-message {
+  margin: 0 0 1rem;
+}
+
+/* Ein Fehler bleibt beim Scrollen sichtbar, auch wenn der Knopf weit unten in der Liste war
+   (apple-design: feedback.md › Best practices). */
+.projects-message[data-kind="error"] {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+}
+
+/* Hinweis für Konten, die nur ansehen dürfen. */
+.projects-readonly {
+  margin: 0 0 1rem;
+}
+
+/* Die Notiz ist für mehrere Zeilen da und soll auch leer so aussehen. */
+.projects-form textarea {
+  min-height: 5.5rem;
+}
+
+.projects-form textarea:disabled {
+  color: var(--muted);
+}
+
+/* Safari übergeht die Mindesthöhe einer Auswahl; erst so wird sie 44 px hoch. */
+.projects-root select {
+  -webkit-appearance: menulist-button;
+  appearance: menulist-button;
+  height: 2.75rem;
+}
+
+/* Rückmeldung für Zeiger und Druck (apple-design: buttons.md › Best practices). */
+.projects-root .button:hover:enabled {
+  filter: brightness(0.93);
+}
+
+.projects-root .button:active:enabled {
+  filter: brightness(0.85);
+}
+
+.projects-root .button-quiet:active,
+.projects-tab:active {
+  background: var(--line);
+}
+
+.projects-root :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Der Platzhalter des Browsers wäre zu blass (unter 4,5:1). */
+.projects-root ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.projects-toolbar {
+  margin-bottom: 1rem;
+  padding: 0.25rem 1rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.projects-view-bar .form-check {
+  margin-top: 0;
+}
+
+.projects-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+/* Gewählt: fett, hinterlegt und unterstrichen – nicht nur an der Farbe erkennbar. */
+.projects-tab {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.85rem;
+  font: inherit;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.projects-tab:hover {
+  color: var(--text);
+  background: var(--card);
+}
+
+.projects-tab[aria-selected="true"] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--card);
+  border-color: var(--line);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.projects-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.95rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.projects-item:last-child {
+  border-bottom: 0;
+}
+
+.projects-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.projects-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  min-width: 0;
+}
+
+.projects-name {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.projects-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.92rem;
+}
+
+.projects-fact {
+  display: inline-flex;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.projects-fact dt {
+  color: var(--muted);
+}
+
+.projects-fact dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.projects-number {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.projects-meta {
+  display: block;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.projects-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--muted);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+
+.projects-status-select {
+  min-height: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+.projects-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.projects-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.projects-group-card {
+  padding: 1rem 1.15rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-group-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.projects-group-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.projects-group-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Rückfrage „Änderungen verwerfen?“ (apple-design: modality.md, alerts.md). */
+.projects-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.projects-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.projects-dialog p {
+  margin: 0;
+}
+
+.projects-dialog .form-actions {
+  justify-content: flex-end;
+}
+
+/* Auf schmalen Bildschirmen untereinander: Verwerfen oben, „Weiter bearbeiten“ unten
+   (apple-design: action-sheets.md › Best practices). */
+@media (max-width: 30rem) {
+  .projects-dialog .form-actions {
+    flex-direction: column-reverse;
+  }
+}
+
+/* Verwerfen löscht Eingaben, die niemand mehr zurückholen kann: Rot (zur Schrift hell 5,9:1,
+   dunkel 6,3:1). */
+.projects-discard {
+  --projects-danger: #b4382f;
+  background: var(--projects-danger);
+  border-color: var(--projects-danger);
+}
+
+/* Dunkel: wie überall doppelt – für „Automatisch“ (Gerät dunkel, keine feste Wahl „Hell“) und für
+   die Wahl „Dunkel“ in Einstellungen → Erscheinungsbild. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .projects-discard {
+    --projects-danger: #f08a80;
+  }
+}
+
+:root[data-theme="dark"] .projects-discard {
+  --projects-danger: #f08a80;
+}
+
+/* Ab 40rem steht oben die feste Leiste (3,5rem, z-index 50): Die klebende Fehlermeldung rückt
+   darunter, sonst verdeckt die Leiste sie. */
+@media (min-width: 40.01rem) {
+  .projects-message[data-kind="error"] {
+    top: 4rem; /* 3.5rem Leiste + 0.5rem Abstand */
+  }
 }

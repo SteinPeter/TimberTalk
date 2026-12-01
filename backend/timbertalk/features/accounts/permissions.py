@@ -34,6 +34,7 @@ PERMISSIONS: dict[str, str] = {
     "finance.edit": "Preise, Stundensätze und Firmendaten ändern",
     "materials.edit": "Materialstamm pflegen",
     "bookings.create": "Material und Fahrten buchen",
+    "projects.manage": "Projekte anlegen, ändern und archivieren",  # F3
     "calendar.view_all": "Kalender aller Mitarbeitenden sehen",  # F8; ohne: nur den eigenen
     "calendar.dispatch": "Termine für alle planen und ändern",  # F8
     "calendar.request_absence": "Urlaub beantragen",  # F8
@@ -42,17 +43,47 @@ PERMISSIONS: dict[str, str] = {
     "hours.book_own": "Eigene Stunden buchen",  # F4
     "hours.view_all": "Stunden aller Mitarbeitenden sehen",  # F4
     "hours.manage": "Stunden für andere buchen und löschen",  # F4
+    # F14, Reiter „Personal“: „pflegen“ schließt „sehen“ ein – ein Häkchen genügt.
+    "employees.view_all": "„Personal“ sehen (Stunden und Urlaub aller)",
+    "employees.manage": "„Personal“ pflegen (schließt Sehen ein)",
 }
+
+# Funktionsbereiche: So gruppiert „Rollen und Rechte“ die Häkchen, damit man z. B. alles zu
+# Zeitkonto und Urlaub an einer Stelle findet. Jedes Recht steht in genau einem Bereich (Test);
+# ein neues Recht wird hier dem passenden Bereich zugeordnet.
+AREAS: list[tuple[str, list[str]]] = [
+    ("Kalender", ["calendar.view_all", "calendar.dispatch"]),
+    (
+        "Zeitkonto, Urlaub und Personal",
+        [
+            "calendar.request_absence",
+            "calendar.approve_absence",
+            "employees.view_all",
+            "employees.manage",
+        ],
+    ),
+    ("Stunden", ["hours.book_own", "hours.view_all", "hours.manage"]),
+    ("Projekte", ["projects.manage"]),
+    (
+        "Material, Fahrten und Preise",
+        ["bookings.create", "materials.edit", "finance.view", "finance.edit"],
+    ),
+    ("Verwaltung", ["accounts.manage", "audit.view"]),
+]
 
 # Voreinstellung: welche Rolle welches Recht hat, solange niemand etwas ändert.
 # Urlaubsanträge entscheidet in der Voreinstellung nur der Chef.
 DEFAULTS: dict[str, set[str]] = {
-    "admin": set(PERMISSIONS) - {"calendar.approve_absence"},
+    # Der Admin verwaltet die Software und sieht alles, ist aber keine Person im Betrieb: Er
+    # entscheidet keinen Urlaub, beantragt keinen und bucht keine eigenen Stunden.
+    "admin": set(PERMISSIONS)
+    - {"calendar.approve_absence", "calendar.request_absence", "hours.book_own"},
     "owner": set(PERMISSIONS),
     "master": {
         "finance.view",
         "materials.edit",
         "bookings.create",
+        "projects.manage",
         "calendar.view_all",
         "calendar.dispatch",
         "calendar.request_absence",
@@ -64,12 +95,15 @@ DEFAULTS: dict[str, set[str]] = {
         "finance.edit",
         "materials.edit",
         "bookings.create",
+        "projects.manage",
         "calendar.view_all",
         "calendar.dispatch",
         "calendar.request_absence",
         "hours.book_own",
         "hours.view_all",
         "hours.manage",
+        "employees.view_all",
+        "employees.manage",
     },
     "journeyman": {
         "bookings.create",

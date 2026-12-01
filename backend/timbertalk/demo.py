@@ -1,6 +1,6 @@
 # Demo-Daten: ein vollständiger Beispielbetrieb, damit man TimberTalk ohne Einrichtung ausprobieren
 # kann – Firma, Stundensätze, Materialkatalog mit Preisen, Fahrzeuge, Konten aller Rollen, Termine,
-# Urlaubsanträge, gebuchte Stunden, Material und Fahrten.
+# Urlaubsanträge, Projekte, gebuchte Stunden, Material und Fahrten.
 #
 # Wann es läuft:
 # - Von selbst beim Start, wenn die Datenbank noch leer ist und TIMBERTALK_DEMO an ist (Standard).
@@ -19,18 +19,19 @@ from sqlmodel import Session, select
 
 from timbertalk.features.accounts import service as accounts
 from timbertalk.features.accounts.models import Account, Setting
+from timbertalk.features.customers import service as customers
+from timbertalk.features.employees import service as employees
+from timbertalk.features.employees.models import ContractIn
 from timbertalk.features.hours import service as hours
 from timbertalk.features.hours.models import HoursIn
 from timbertalk.features.materials import service as materials
 from timbertalk.features.materials.models import CompanyIn
 from timbertalk.features.planning import service as planning
 from timbertalk.features.planning.models import EntryIn, RequestIn, ResourceIn
+from timbertalk.features.projects import service as projects
 
 # Merker in accounts_setting: Der Beispielbetrieb ist angelegt.
 DEMO_MARKER = "demo_data"
-
-# Projektnummern der Beispielprojekte (die Projekte selbst kommen mit F3).
-CARPORT, DACH, GAUBE = 17, 18, 19
 
 COMPANY = CompanyIn(
     company_name="Zimmerei Holzwerk Berger GmbH",
@@ -77,6 +78,24 @@ PEOPLE = [
 
 def already_seeded(session: Session) -> bool:
     return session.get(Setting, DEMO_MARKER) is not None
+
+
+def _demo_customer(session: Session, number: int, family: str) -> int:
+    """Die Kundennummer für ein Beispielprojekt.
+
+    Kann F2 schon Kunden anlegen, entsteht der Kunde dort. Bis dahin genügt eine Nummer: die
+    gewünschte oder, wenn an ihr schon ein anderer Name hängt, die nächste freie.
+    """
+    if not hasattr(customers, "create_customer"):
+        known = {c.id: c.name for c in projects.list_customers(session).customers}
+        name = f"Familie {family}"
+        while known.get(number, name) != name:
+            number += 1
+        return number
+    from timbertalk.features.customers.models import CustomerInput
+
+    data = CustomerInput(first_name="Familie", last_name=family)
+    return customers.create_customer(session, data).id
 
 
 def seed(session: Session, today: date | None = None) -> bool:
@@ -128,6 +147,24 @@ def seed(session: Session, today: date | None = None) -> bool:
     kran = resource("Autokran 30 t", "machine")
     resource("Abbundmaschine", "machine")
 
+    # --- Projekte (F3) ------------------------------------------------------------
+    def project(number, family, name, site, status, start, days) -> int:
+        return projects.create_project(
+            session,
+            customer_id=_demo_customer(session, number, family),
+            customer_name=f"Familie {family}",
+            name=name,
+            baustelle=site,
+            status=status,
+            start_date=day(start),
+            duration_days=days,
+            today=today,
+        ).id
+
+    carport = project(1, "Berger", "Carport", "Potsdam, Lindenstraße 4", "in_arbeit", 0, 10)
+    dach = project(2, "Schulz", "Dachsanierung", "Werder, Seestraße 9", "in_arbeit", 0, 9)
+    gaube = project(3, "Weber", "Dachgaube", "Potsdam, Am Park 3", "geplant", 3, 7)
+
     # --- Termine diese und nächste Woche ------------------------------------------
     def entry(title, start, end, people, *, kind="job", times=None, where="", project=None, res=()):
         planning.create_entry(
@@ -156,7 +193,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         [max_, tom],
         times=work,
         where="Potsdam, Lindenstraße 4",
-        project=CARPORT,
+        project=carport,
         res=[transporter],
     )
     entry(
@@ -166,7 +203,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         [meisterin, jonas],
         times=work,
         where="Werder, Seestraße 9",
-        project=DACH,
+        project=dach,
         res=[pritsche],
     )
     entry(
@@ -176,7 +213,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         [meisterin, jonas, max_],
         times=(time(7, 0), time(12, 0)),
         where="Werder, Seestraße 9",
-        project=DACH,
+        project=dach,
         res=[kran],
     )
     entry(
@@ -186,7 +223,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         [max_, tom, lena],
         kind="workshop",
         times=work,
-        project=GAUBE,
+        project=gaube,
     )
     entry("Berufsschule", 1, 1, [lena], kind="school")
     entry(
@@ -197,7 +234,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         kind="appointment",
         times=(time(9, 0), time(10, 30)),
         where="Potsdam, Am Park 3",
-        project=GAUBE,
+        project=gaube,
     )
     entry(
         "Dachgaube Weber montieren",
@@ -206,7 +243,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         [max_, tom, lena],
         times=work,
         where="Potsdam, Am Park 3",
-        project=GAUBE,
+        project=gaube,
         res=[transporter, kran],
     )
     entry(
@@ -216,7 +253,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         [meisterin, jonas],
         times=work,
         where="Werder, Seestraße 9",
-        project=DACH,
+        project=dach,
         res=[pritsche],
     )
     entry("Berufsschule", 8, 8, [lena], kind="school")
@@ -228,7 +265,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         kind="appointment",
         times=(time(14, 0), time(15, 0)),
         where="Werder, Seestraße 9",
-        project=DACH,
+        project=dach,
     )
     entry(
         "Abnahme Carport Familie Berger",
@@ -238,7 +275,7 @@ def seed(session: Session, today: date | None = None) -> bool:
         kind="appointment",
         times=(time(10, 0), time(11, 0)),
         where="Potsdam, Lindenstraße 4",
-        project=CARPORT,
+        project=carport,
     )
 
     # --- Urlaub: einer genehmigt, einer offen (steht beim Chef auf dem Dashboard) --
@@ -261,7 +298,7 @@ def seed(session: Session, today: date | None = None) -> bool:
                 HoursIn(
                     work_date=day(d),
                     hours=Decimal("8.5"),
-                    project_id=CARPORT,
+                    project_id=carport,
                     title="Carport Familie Berger",
                     account_id=person,
                 ),
@@ -276,12 +313,27 @@ def seed(session: Session, today: date | None = None) -> bool:
         ("Tellerkopfschrauben 8×200", "120"),
         ("Winkelverbinder 90 mm", "24"),
     ]:
-        materials.book_material(session, CARPORT, material_ids[name], Decimal(quantity), first)
-    materials.book_travel(session, CARPORT, Decimal("38"), first, transporter)
+        materials.book_material(session, carport, material_ids[name], Decimal(quantity), first)
+    materials.book_travel(session, carport, Decimal("38"), first, transporter)
     materials.book_material(
-        session, DACH, material_ids["Mineralwolle WLG 035, 160 mm"], Decimal("85"), first
+        session, dach, material_ids["Mineralwolle WLG 035, 160 mm"], Decimal("85"), first
     )
-    materials.book_travel(session, DACH, Decimal("52"), first, pritsche)
+    materials.book_travel(session, dach, Decimal("52"), first, pritsche)
+
+    # --- Stunden- und Urlaubskonten (F14) --------------------------------------------
+    # Eintritt diesen Montag: So passt das Soll zu den Stunden, die oben gebucht sind.
+    # Petra arbeitet Teilzeit, Lena hat als Azubi weniger Urlaub; Max und Tom haben Rest aus dem
+    # Vorjahr.
+    contracts = {chef: ("40", 30), meisterin: ("40", 30), ids["p.lange"]: ("30", 30)}
+    contracts |= {max_: ("40", 30), tom: ("40", 30), jonas: ("40", 28), lena: ("40", 25)}
+    for person, (weekly, vacation) in contracts.items():
+        employees.save_contract(
+            session,
+            person,
+            ContractIn(weekly_hours=Decimal(weekly), vacation_days=vacation, start_date=monday),
+        )
+    employees.set_carryover(session, max_, today.year, 3)
+    employees.set_carryover(session, tom, today.year, 2)
 
     # --- Demo-Modus an, automatisch als Chef ----------------------------------------
     accounts.set_demo_mode(session, True, chef)
