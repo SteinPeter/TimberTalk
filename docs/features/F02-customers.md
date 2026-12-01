@@ -5,9 +5,13 @@
 > Änderungsprotokoll F11), Reiter mit Liste, Suche, Export, Formularen und Dialogen – Speichern
 > über `sendJson()` aus `shared/api.js`, Demo-Datensatz (LD-09), Export-Prüfungen (LN-05),
 > S-11-Vorbereitung ohne Registrierung. Nach dem Review zu PR #11 (2026-12-01): Knöpfe und
-> Suchfeld mit den gemeinsamen Klassen, E-Mail-Prüfung in Reiter und Backend.
+> Suchfeld mit den gemeinsamen Klassen, E-Mail-Prüfung in Reiter und Backend. Zweite Runde
+> (2026-12-01, auf Stand `main` e87f4b4): Kundennummern werden nicht wiederverwendet (D14), eine
+> alte ungültige E-Mail sperrt das Bearbeiten nicht mehr, Meldungen außerhalb des Feldnamens,
+> strengeres E-Mail-Muster.
 > Offen: Registrierung und Bestätigung der KI-Werkzeuge (S-09/S-10), `kunde_anlegen` nach S-11
-> (D9), DSGVO-Löschung (D3), Rechte für Kunden (D11), Demo-Daten in `timbertalk/demo.py` (D12).
+> (D9), DSGVO-Löschung und Kunden mit Projekten (D3), Rechte für Kunden (D11), Aussehen des
+> Dialogs (D13).
 >
 > Drei Arten von Angaben werden hier auseinandergehalten:
 > - **bestätigt** – Anforderungen aus AP-1.4 und die Freigabe dieses Steckbriefs;
@@ -130,7 +134,9 @@ aus Datenbank, Liste und Export entfernt. **Nicht geklärt und nicht umgesetzt:*
    § 147 AO für Rechnungen und Geschäftsbriefe): Darf ein Kunde mit Rechnungen gelöscht werden,
    oder werden seine Daten stattdessen anonymisiert?
 2. **Kunden mit Projekten:** Löschen sperren, anonymisieren oder mit den Projekten löschen?
-   (Prüfung über `projects.service`, sobald F3 in `main` ist.)
+   F3 ist jetzt in `main`; eine Prüfung über `projects.service` wäre möglich, ist aber als
+   Änderung der Löschregel noch nicht bestätigt. Heute bleiben die Projekte eines gelöschten
+   Kunden mit dessen Nummer stehen; ein neuer Kunde bekommt diese Nummer nie (D14).
 3. **Auskunft (Art. 15) und Datenübertragbarkeit (Art. 20):** Export für einen einzelnen Kunden?
 4. **Nachweis:** Wird eine Löschung protokolliert (wer, wann), ohne die gelöschten Daten zu behalten?
 5. **Datensicherungen:** Wie lange bleiben gelöschte Kunden in Sicherungen (Feature `backup`)?
@@ -192,7 +198,7 @@ ganze Zahl als `customer_id` erwartet.
 
 | Feld | Bedeutung |
 | --- | --- |
-| `id` | Kundennummer, vergibt die Datenbank |
+| `id` | Kundennummer, vergibt `service.py` (`_next_customer_id`): nie zweimal und immer über jeder Kundennummer eines Projekts (D14) |
 | `customer_type` | `private` oder `business` |
 | `name` | Anzeigename, bildet der Service (Firmenname bzw. „Vorname Nachname“) |
 | `company_name`, `first_name`, `last_name` | Name je nach Kundenart |
@@ -219,9 +225,12 @@ Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der T
 - **S-11 (D9, D10):** `kunde_anlegen` kennt nur `name` (D9); erlaubte Schlüssel in `felder` (D10).
 - **DSGVO (D3):** Löschen gegen Aufbewahrungspflichten, Kunden mit Projekten, Auskunft, Nachweis,
   Sicherungen, Exportdateien und Kundendaten im Änderungsprotokoll – siehe „Datenschutz“.
-- **Demo-Daten (D12):** `customers/demo.py` bleibt; die gemeinsame `timbertalk/demo.py` ist
-  unverändert. Vereinheitlichung in einem eigenen PR nach dem Merge.
-- **Aussehen (D13):** Dialograhmen und „Kundenart“ ohne gemeinsame Klasse.
+- **Demo-Daten (D12):** Weitgehend erledigt: `timbertalk/demo.py` aus `main` legt die Kunden der
+  Beispielprojekte über `create_customer()` an (Familie Berger, Schulz, Weber). `customers/demo.py`
+  (LD-09) bleibt eigenständig. Ob beides zusammengeführt wird, klärt ein eigener PR nach dem Merge.
+- **Aussehen (D13):** Dialograhmen und „Kundenart“ ohne gemeinsame Klasse; eine saubere Lösung
+  nur in F2-Dateien gibt es nicht (siehe Tabelle).
+- **Kunden mit Projekten löschen (D3):** Projekte bleiben mit der alten Kundennummer stehen.
 
 ## Offene Entscheidungen
 
@@ -229,7 +238,7 @@ Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der T
 | --- | --- | --- |
 | D1 | **S-09:** Dekorator, Felder und Aufrufkonvention des gemeinsamen Werkzeugkatalogs (AP-0.5, `drafts`) – existiert noch nicht. | Übersetzung und Prüfung in `tools.py`; nichts registriert, kein eigener Katalog. |
 | D2 | **S-10:** Wer bestätigt schreibende Werkzeuge, welchen Hook ruft S-10 auf, wie wird der Versionsstand geprüft? | Nicht bauen. `check_customer_input()` und `check_customer_update()` prüfen ohne zu schreiben (Vorschau). |
-| D3 | **Löschen/DSGVO:** siehe „Datenschutz“. | Nur archivierte Kunden löschbar. |
+| D3 | **Löschen/DSGVO:** siehe „Datenschutz“, auch „Kunden mit Projekten“. | Nur archivierte Kunden löschbar. Eine Sperre für Kunden mit Projekten (Vorschlag aus dem Review zu PR #11) ist nicht umgesetzt, weil sie die Löschregel ändert – erst nach Entscheidung. |
 | D4 | ~~S-11 als Exportformat~~ – erledigt: S-11 beschreibt KI-Werkzeuge, kein Exportformat. | Export nach Abschnitt „Export“ (LN-05). |
 | D5 | **Export vs. Backup:** Gehört der Export zu F2 oder zum Feature `backup`? | F2 exportiert nur die Kundenliste. |
 | D6 | ~~`shared/api.js` kann nur GET~~ – erledigt: `main` bietet `sendJson(method, path, body)`. | `sendChange()` ruft `sendJson()`; `WRITE_ENABLED = true`, im Browser mit Anmeldung geprüft. Fehlertexte kommen als Text in `detail`. |
@@ -238,8 +247,9 @@ Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der T
 | D9 | **`kunde_anlegen` in S-11 v0.1 hat nur `name`.** S-11 um Kundenart und Vor-/Nachname bzw. Firmenname ergänzen, oder `name` in F2 einer Kundenart zuordnen? | Nicht umgesetzt; Vorschlag an S-11: optionale Felder `kundenart`, `vorname`, `nachname`, `firmenname`. |
 | D10 | **`felder` in `kunde_aendern`:** Welche Schlüssel sind erlaubt, darf `name` geändert werden? | Erlaubt sind `strasse`, `plz`, `ort`, `telefon`, `email`; `name` wird abgewiesen (Code `offen`). |
 | D11 | **Rechte (F10):** Wer darf Kunden sehen, anlegen, ändern, archivieren, löschen und exportieren? `permissions.py` hat noch kein Kundenrecht. | Jede angemeldete Person darf alles. Ein Recht (z. B. `customers.edit`, `customers.delete`) braucht eine Zeile in der gemeinsamen Datei `permissions.py` – erst nach Abstimmung. |
-| D12 | **Demo-Daten (CLAUDE.md):** Features ergänzen den Beispielbetrieb in `backend/timbertalk/demo.py`. F2 hat eigene Demo-Daten in `customers/demo.py` (LD-09). | Unverändert gelassen; `timbertalk/demo.py` ist eine gemeinsame Datei. Laut Review zu PR #11 in einem eigenen PR **nach dem Merge**: Kunden aus `DEMO_CUSTOMERS` über `customers.service` in `seed()` anlegen. |
-| D13 | **Aussehen von Dialog und „Kundenart“:** Für den Rahmen von `<dialog>` und für `<fieldset>` gibt es keine gemeinsame Klasse; sie sehen aus wie im Browser. | Eigene Klassen `customers-*` erst mit Freigabe für `style.css` (gemeinsame Datei). |
+| D12 | **Demo-Daten (CLAUDE.md):** Features ergänzen den Beispielbetrieb in `backend/timbertalk/demo.py`. F2 hat eigene Demo-Daten in `customers/demo.py` (LD-09). | Teilweise überholt: `timbertalk/demo.py` aus `main` ruft schon `create_customer()` auf, sobald F2 da ist (geprüft: Berger 1, Schulz 2, Weber 3 mit ihren Projekten). Zusammenführen mit `DEMO_CUSTOMERS` in einem eigenen PR nach dem Merge. |
+| D13 | **Aussehen von Dialog und „Kundenart“:** Für den Rahmen von `<dialog>` und für `<fieldset>` gibt es keine gemeinsame Klasse; sie sehen aus wie im Browser, das Formular steht als Karte in der Karte. | Nur in F2-Dateien ginge es mit `style`-Angaben im JavaScript oder einer fremden Klasse (`accounts-dialog`, `projects-dialog`) – beides nicht sauber. Vorschlag: `.customers-dialog` in `style.css` nach dem Vorbild `.projects-dialog` (laut CLAUDE.md erlaubt), erst nach Freigabe. |
+| D14 | **Kundennummern wiederverwenden?** SQLite vergibt ohne AUTOINCREMENT die Nummer eines gelöschten Kunden neu – der neue Kunde erbte dessen Projekte (Review PR #11). | Erledigt in F2: AUTOINCREMENT für neue Tabellen; `_next_customer_id()` nimmt zusätzlich eine Nummer über jeder Kundennummer eines Projekts (über `projects.service`). Grenze: Eine schon bestehende Tabelle ohne AUTOINCREMENT kann die Nummer eines gelöschten Kunden **ohne** Projekte neu vergeben (keine Migrationen); offene Projektentwürfe von F3 (`projects_draft`) sind über `projects.service` nicht lesbar. |
 
 ## Nicht dabei
 
@@ -261,6 +271,9 @@ Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der T
   ohne etwas zu schreiben – die Grundlage für eine spätere Vorschau in S-10.
 - **Demo-Daten in eigener Datei:** `python -m …customers.demo <datei.db>`; die echte Datenbank wird
   verweigert.
+- **Kundennummern nie zweimal:** `sqlite_autoincrement` merkt sich die höchste je vergebene
+  Nummer; zusätzlich fragt `_next_customer_id()` F3 nach den Kundennummern der Projekte. Der
+  Import von F3 steht in der Funktion, weil F3 schon F2 importiert (sonst ein Kreis).
 - **Erfolg nur mit Nachweis:** Im Reiter laufen alle Schreibaktionen über `sendChange()` und damit
   über `sendJson()`. Eine Erfolgsmeldung gibt es nur, wenn die Antwort der API die Änderung
   bestätigt (`confirmsChange`). So erscheint nie „Gespeichert“, wenn etwas schiefging.

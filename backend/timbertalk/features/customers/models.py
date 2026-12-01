@@ -22,7 +22,15 @@ def now_utc() -> datetime:
 
 
 class Customer(SQLModel, table=True):
-    """Ein Kunde. Die Nummer `id` ist eine ganze Zahl, die die Datenbank vergibt."""
+    """Ein Kunde. Die Nummer `id` ist eine ganze Zahl, vergeben von service.py.
+
+    Eine Kundennummer wird nie zweimal vergeben – sonst erbte ein neuer Kunde die Projekte eines
+    gelöschten (Review PR #11). Dafür merkt sich SQLite mit AUTOINCREMENT die höchste je vergebene
+    Nummer. Das wirkt nur bei einer neu angelegten Tabelle; ältere Tabellen schützt
+    `_next_customer_id()` in service.py über die Kundennummern der Projekte (F3).
+    """
+
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: int | None = Field(default=None, primary_key=True)
     customer_type: str = "private"  # "private" oder "business"

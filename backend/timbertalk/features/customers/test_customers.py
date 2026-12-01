@@ -12,12 +12,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session, SQLModel, text
 
 from timbertalk.db import IN_MEMORY_URL, make_engine
 from timbertalk.features.audit import service as audit
 from timbertalk.features.customers import demo, service, tools
-from timbertalk.features.customers.models import CustomerInput, CustomerUpdate
+from timbertalk.features.customers.models import Customer, CustomerInput, CustomerUpdate
+from timbertalk.features.projects import service as projects
 from timbertalk.main import FRONTEND_DIR
 
 # --- Erfundene Testdaten --------------------------------------------------------------
@@ -225,6 +226,12 @@ UNGUELTIGE_EMAILS = [
     "erika @example.com",
     "erika@@example.com",
     "erika@example.com,info@example.com",
+    # Review PR #11, Punkt 5: leere Teile, Punkt am Ende, spitze Klammern
+    "a@b..de",
+    "a@b.de.",
+    "a@.de",
+    "e@x.de>",
+    "<e@x.de",
 ]
 
 
@@ -237,7 +244,10 @@ def test_ungueltige_email_wird_abgelehnt(session: Session, email: str) -> None:
     assert service.list_customers(session) == []
 
 
-@pytest.mark.parametrize("email", ["", "erika@example.com", "e.muster-1+angebot@post.example.org"])
+@pytest.mark.parametrize(
+    "email",
+    ["", "erika@example.com", "e.muster-1+angebot@post.example.org", "info@wohnbau.example.com"],
+)
 def test_email_ist_freiwillig_und_gueltige_adressen_gehen(session: Session, email: str) -> None:
     created = service.create_customer(session, privat(email=email))
     assert created.email == email
@@ -261,6 +271,52 @@ def test_email_beim_bearbeiten_leeren_ist_erlaubt(session: Session) -> None:
     created = service.create_customer(session, privat())
     changed = service.update_customer(session, created.id, CustomerUpdate(email=""))
     assert changed.email == ""
+
+
+def alte_ungueltige_email(session: Session) -> Customer:
+    """Ein Kunde mit einer ungültigen E-Mail aus der Zeit vor der E-Mail-Prüfung.
+
+    Über service.py geht das nicht mehr; deshalb wird die eigene Tabelle direkt geändert.
+    """
+    created = service.create_customer(session, privat())
+    created.email = "kein-at"
+    session.add(created)
+    session.commit()
+    return created
+
+
+def test_alte_ungueltige_email_sperrt_andere_aenderungen_nicht(session: Session) -> None:
+    # Review PR #11, Punkt 3: Telefon ändern muss gehen, die alte Adresse bleibt, wie sie ist.
+    created = alte_ungueltige_email(session)
+    changed = service.update_customer(session, created.id, CustomerUpdate(phone="0000 333333"))
+    assert changed.phone == "0000 333333"
+    assert changed.email == "kein-at"
+
+
+def test_alte_ungueltige_email_unveraendert_mitgeschickt_geht(session: Session) -> None:
+    # Der Reiter schickt beim Speichern alle Felder mit, auch die unveränderte E-Mail.
+    created = alte_ungueltige_email(session)
+    changed = service.update_customer(
+        session, created.id, CustomerUpdate(email=" kein-at ", city="Musterdorf")
+    )
+    assert changed.city == "Musterdorf"
+
+
+def test_alte_ungueltige_email_durch_andere_ungueltige_ersetzen_geht_nicht(
+    session: Session,
+) -> None:
+    created = alte_ungueltige_email(session)
+    with pytest.raises(service.CustomerError) as error:
+        service.update_customer(session, created.id, CustomerUpdate(email="auch-kein-at"))
+    assert "E-Mail-Adresse ist ungültig" in str(error.value)
+
+
+def test_alte_ungueltige_email_korrigieren_geht(session: Session) -> None:
+    created = alte_ungueltige_email(session)
+    changed = service.update_customer(
+        session, created.id, CustomerUpdate(email="erika@example.com")
+    )
+    assert changed.email == "erika@example.com"
 
 
 def test_unbekannten_kunden_bearbeiten(session: Session) -> None:
@@ -319,6 +375,66 @@ def test_archivierten_kunden_loeschen(session: Session) -> None:
     service.delete_customer(session, created.id)
 
     assert service.get_customer(session, created.id) is None
+
+
+# --- Kundennummern (Review PR #11, Punkt 1) --------------------------------------------
+# Ein neuer Kunde darf nie die Nummer eines gelöschten Kunden bekommen – sonst erbt er dessen
+# Projekte (F3). Projekte werden nur über die service.py von F3 angelegt und gelesen.
+
+
+def loeschen(session: Session, customer_id: int) -> None:
+    service.archive_customer(session, customer_id)
+    service.delete_customer(session, customer_id)
+
+
+def test_geloeschte_kundennummer_wird_nicht_neu_vergeben(session: Session) -> None:
+    first = service.create_customer(session, privat())
+    second = service.create_customer(session, firma())
+    loeschen(session, second.id)
+
+    third = service.create_customer(session, privat(last_name="Neu"))
+
+    assert third.id > second.id > first.id
+
+
+def test_neuer_kunde_erbt_keine_projekte_eines_geloeschten(session: Session) -> None:
+    owner = service.create_customer(session, privat())
+    projects.create_project(session, customer_id=owner.id, name="Geheim")
+    loeschen(session, owner.id)
+
+    newcomer = service.create_customer(session, firma())
+
+    assert newcomer.id != owner.id
+    assert projects.list_projects_for_customer(session, newcomer.id, include_archived=True) == []
+
+
+def test_kundennummer_liegt_ueber_projekten_auch_ohne_gedaechtnis_von_sqlite(
+    session: Session,
+) -> None:
+    # Ältere Tabellen (ohne AUTOINCREMENT) vergessen gelöschte Nummern, ebenso wie es Projekte
+    # aus der Zeit vor F2 gibt. Nachgestellt, indem SQLites Merkzettel geleert wird: Dann
+    # schützen allein die Kundennummern der Projekte.
+    owner = service.create_customer(session, privat())
+    projects.create_project(session, customer_id=owner.id, name="Carport")
+    loeschen(session, owner.id)
+    session.exec(text("DELETE FROM sqlite_sequence"))
+    session.commit()
+
+    newcomer = service.create_customer(session, firma())
+
+    assert newcomer.id > owner.id
+    assert projects.list_projects_for_customer(session, newcomer.id, include_archived=True) == []
+
+
+def test_kundennummer_beachtet_archivierte_projekte(session: Session) -> None:
+    owner = service.create_customer(session, privat())
+    project = projects.create_project(session, customer_id=owner.id, name="Altbau")
+    projects.archive_project(session, project.id)
+    loeschen(session, owner.id)
+    session.exec(text("DELETE FROM sqlite_sequence"))
+    session.commit()
+
+    assert service.create_customer(session, firma()).id > owner.id
 
 
 def test_unbekannten_kunden_loeschen(session: Session) -> None:
@@ -435,6 +551,18 @@ def test_api_bearbeiten_mit_ungueltiger_email_gibt_422(client: TestClient) -> No
     assert response.status_code == 422
     assert "E-Mail-Adresse ist ungültig" in response.json()["detail"]
     assert client.get(f"/api/customers/{created['id']}").json()["email"] == "erika@example.com"
+
+
+def test_api_alte_ungueltige_email_sperrt_bearbeiten_nicht(
+    client: TestClient, session: Session
+) -> None:
+    # Review PR #11, Punkt 3: `PATCH {"phone": "1"}` wurde abgelehnt. `session` und `client`
+    # teilen sich dieselbe Test-Datenbank.
+    created = alte_ungueltige_email(session)
+    response = client.patch(f"/api/customers/{created.id}", json={"phone": "1"})
+    assert response.status_code == 200, response.text
+    assert response.json()["phone"] == "1"
+    assert response.json()["email"] == "kein-at"
 
 
 def test_api_nur_mit_anmeldung(anonymous_client: TestClient) -> None:
@@ -881,6 +1009,23 @@ def test_reiter_pflichtfelder_wie_im_backend() -> None:
     assert re.search(r'key: "company_name".*?required: \["business"\]', code)
     assert re.search(r'key: "last_name".*?required: \["private"\]', code)
     assert len(re.findall(r"required: \[", code)) == 2
+
+
+def test_reiter_prueft_alte_email_nur_bei_aenderung() -> None:
+    # Wie das Backend: Eine unveränderte, schon gespeicherte E-Mail sperrt das Speichern nicht,
+    # bekommt aber einen Hinweis (Review PR #11, Punkt 3).
+    code = reiter_code()
+    assert code.count("validateCustomer(type, currentValues(), storedEmail)") == 2
+    assert "value !== storedEmail" in code
+    assert "STORED_EMAIL_NOTICE" in code[code.index("function update()") :]
+
+
+def test_reiter_meldung_steht_ausserhalb_des_labels() -> None:
+    # Sonst liest ein Screenreader die Meldung als Teil des Feldnamens (Review PR #11, Punkt 4).
+    code = reiter_code()
+    assert "fieldLabel.append(label, input);" in code
+    assert "row.append(fieldLabel, note);" in code
+    assert 'input.setAttribute("aria-describedby", note.id);' in code
 
 
 def test_reiter_prueft_email_wie_das_backend() -> None:

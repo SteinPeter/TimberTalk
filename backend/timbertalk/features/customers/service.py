@@ -11,7 +11,8 @@ import csv
 import io
 import re
 
-from sqlmodel import Session, select
+from sqlalchemy.exc import OperationalError
+from sqlmodel import Session, func, select, text
 
 from timbertalk.features.customers.models import (
     Customer,
@@ -20,10 +21,11 @@ from timbertalk.features.customers.models import (
     now_utc,
 )
 
-# Einfache Prüfung einer E-Mail-Adresse: genau ein @, davor etwas, danach ein Name mit Punkt,
-# keine Leerzeichen. Mehr prüft sie bewusst nicht – ob es die Adresse gibt, weiß nur der Mailserver.
-# Der Reiter (customers.js) benutzt dasselbe Muster; ein Test vergleicht beide.
-EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Einfache Prüfung einer E-Mail-Adresse: genau ein @, davor etwas; danach mindestens zwei durch
+# Punkte getrennte Teile, keiner leer (also kein „..“ und kein Punkt am Ende); keine Leerzeichen
+# und keine spitzen Klammern. Mehr prüft sie bewusst nicht – ob es die Adresse gibt, weiß nur der
+# Mailserver. Der Reiter (customers.js) benutzt dasselbe Muster; ein Test vergleicht beide.
+EMAIL_PATTERN = re.compile(r"^[^@\s<>]+@[^@\s<>.]+(\.[^@\s<>.]+)+$")
 
 
 class CustomerError(ValueError):
@@ -78,6 +80,50 @@ def require_customer(session: Session, customer_id: int) -> Customer:
     return customer
 
 
+def _highest_project_customer_id(session: Session) -> int:
+    """Die höchste Kundennummer, an der ein Projekt hängt (F3), auch bei archivierten Projekten.
+
+    Fragt F3 nur über dessen service.py. Der Import steht hier in der Funktion, weil F3 beim Laden
+    schon dieses Modul importiert – oben in der Datei gäbe das einen Kreis. Gibt es F3 nicht, 0.
+    """
+    try:
+        from timbertalk.features.projects import service as projects
+    except ImportError:
+        return 0
+    numbers = [p.customer_id for p in projects.list_projects(session, include_archived=True)]
+    return max(numbers, default=0)
+
+
+def _highest_used_customer_id(session: Session) -> int:
+    """Die höchste je vergebene Kundennummer laut SQLite (AUTOINCREMENT), sonst 0.
+
+    SQLite führt sie in der eigenen Tabelle sqlite_sequence – nur bei Tabellen mit AUTOINCREMENT.
+    Ältere Tabellen ohne diesen Zusatz haben dort keinen Eintrag.
+    """
+    try:
+        statement = text("SELECT seq FROM sqlite_sequence WHERE name = :name")
+        row = session.exec(statement, params={"name": Customer.__tablename__}).first()
+    except OperationalError:  # sqlite_sequence gibt es erst mit der ersten AUTOINCREMENT-Tabelle
+        return 0
+    return int(row[0]) if row else 0
+
+
+def _next_customer_id(session: Session) -> int:
+    """Die Nummer für einen neuen Kunden: größer als jede, die je vergeben wurde oder an einem
+    Projekt hängt. So erbt ein neuer Kunde nie Projekte eines gelöschten Kunden oder Projekte aus
+    der Zeit vor F2 (Review PR #11, Punkt 1).
+    """
+    highest_now = session.exec(select(func.max(Customer.id))).one() or 0
+    return (
+        max(
+            highest_now,
+            _highest_used_customer_id(session),
+            _highest_project_customer_id(session),
+        )
+        + 1
+    )
+
+
 def _save(session: Session, customer: Customer) -> Customer:
     """Speichert den Kunden und liest ihn frisch aus der Datenbank zurück."""
     session.add(customer)
@@ -89,11 +135,12 @@ def _save(session: Session, customer: Customer) -> Customer:
 # --- Prüfen ---------------------------------------------------------------------------
 
 
-def check_customer_input(data: CustomerInput) -> CustomerInput:
+def check_customer_input(data: CustomerInput, check_email: bool = True) -> CustomerInput:
     """Prüft die Angaben, ohne etwas zu speichern, und gibt sie bereinigt zurück.
 
     Pflicht ist bei Privatkunden der Nachname, bei Firmen der Firmenname (Steckbrief D7).
     Die E-Mail-Adresse ist freiwillig; ist sie angegeben, muss sie wie eine Adresse aussehen.
+    check_email=False lässt die E-Mail aus – beim Bearbeiten, wenn sie sich nicht ändert.
     Gedacht auch als Vorschau für eine spätere Bestätigung (S-10).
     """
     cleaned = _clean(data)
@@ -101,7 +148,7 @@ def check_customer_input(data: CustomerInput) -> CustomerInput:
         raise CustomerError("ungueltig", "Bei einer Firma ist der Firmenname Pflicht.")
     if cleaned.customer_type == "private" and not cleaned.last_name:
         raise CustomerError("ungueltig", "Bei einem Privatkunden ist der Nachname Pflicht.")
-    if cleaned.email and not EMAIL_PATTERN.match(cleaned.email):
+    if check_email and cleaned.email and not EMAIL_PATTERN.match(cleaned.email):
         raise CustomerError(
             "ungueltig",
             "Die E-Mail-Adresse ist ungültig. Bitte im Format name@example.com angeben.",
@@ -141,7 +188,7 @@ def list_customers(
 def create_customer(session: Session, data: CustomerInput) -> Customer:
     """Legt einen Kunden an und gibt ihn mit seiner neuen Nummer zurück."""
     cleaned = check_customer_input(data)
-    customer = Customer(name="")
+    customer = Customer(id=_next_customer_id(session), name="")
     _apply(customer, cleaned)
     return _save(session, customer)
 
@@ -151,12 +198,16 @@ def check_customer_update(
 ) -> CustomerInput:
     """Wie sähe der Kunde nach der Änderung aus? Prüft alles, speichert aber nichts.
 
+    Die E-Mail wird nur geprüft, wenn sie sich ändert. Eine früher gespeicherte ungültige
+    Adresse (vor der E-Mail-Prüfung) sperrt so keine anderen Änderungen (Review PR #11, Punkt 3).
     Gedacht auch als Vorschau für eine spätere Bestätigung (S-10).
     """
     customer = require_customer(session, customer_id)
     current = CustomerInput.model_validate(customer, from_attributes=True).model_dump()
-    current.update(changes.model_dump(exclude_unset=True, exclude_none=True))
-    return check_customer_input(CustomerInput(**current))
+    new_values = changes.model_dump(exclude_unset=True, exclude_none=True)
+    email_changed = new_values.get("email", customer.email).strip() != customer.email
+    current.update(new_values)
+    return check_customer_input(CustomerInput(**current), check_email=email_changed)
 
 
 def update_customer(session: Session, customer_id: int, changes: CustomerUpdate) -> Customer:

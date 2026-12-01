@@ -52,9 +52,16 @@ const ACTIONS = {
 // Wartezeit nach dem letzten Tastendruck, bevor gesucht wird (in Millisekunden).
 const SEARCH_DELAY = 250;
 
-// Einfache Prüfung einer E-Mail-Adresse: genau ein @, davor etwas, danach ein Name mit Punkt,
-// keine Leerzeichen. Dasselbe Muster wie EMAIL_PATTERN in service.py – ein Test vergleicht beide.
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// Einfache Prüfung einer E-Mail-Adresse: genau ein @, davor etwas; danach mindestens zwei durch
+// Punkte getrennte Teile, keiner leer; keine Leerzeichen und keine spitzen Klammern.
+// Dasselbe Muster wie EMAIL_PATTERN in service.py – ein Test vergleicht beide.
+const EMAIL_PATTERN = /^[^@\s<>]+@[^@\s<>.]+(\.[^@\s<>.]+)+$/;
+
+// Hinweis beim Bearbeiten, wenn die schon gespeicherte E-Mail-Adresse nicht zum Muster passt
+// (gespeichert vor der E-Mail-Prüfung). Er sperrt das Speichern nicht – wie im Backend.
+const STORED_EMAIL_NOTICE =
+  "Die gespeicherte E-Mail-Adresse ist ungültig. Bitte korrigieren Sie sie – andere " +
+  "Änderungen lassen sich auch so speichern.";
 
 // --- Prüfen (auch für Browser-Prüfungen exportiert) -------------------------------------------
 
@@ -66,7 +73,9 @@ function belongsTo(field, type) {
 // Prüft die Eingaben eines Formulars. Gibt {Feldname: Meldung} zurück; leer heißt: alles gut.
 // Dieselben Regeln wie im Backend: Pflicht ist Nachname (privat) bzw. Firmenname (Firma);
 // die E-Mail ist freiwillig, muss aber wie eine Adresse aussehen, wenn sie angegeben ist.
-export function validateCustomer(type, values) {
+// storedEmail: die schon gespeicherte Adresse beim Bearbeiten. Bleibt sie unverändert, wird sie
+// nicht geprüft – wie im Backend, das die E-Mail nur bei einer Änderung prüft.
+export function validateCustomer(type, values, storedEmail = null) {
   const errors = {};
   if (!TYPE_LABELS[type]) {
     errors.customer_type = "Bitte wählen Sie Privatkunde oder Firma.";
@@ -82,7 +91,12 @@ export function validateCustomer(type, values) {
       errors[field.key] = `Bitte geben Sie ${what} an.`;
     } else if (value.length > field.max) {
       errors[field.key] = `Höchstens ${field.max} Zeichen (jetzt ${value.length}).`;
-    } else if (field.key === "email" && value && !EMAIL_PATTERN.test(value)) {
+    } else if (
+      field.key === "email" &&
+      value &&
+      value !== storedEmail &&
+      !EMAIL_PATTERN.test(value)
+    ) {
       errors.email = "Bitte geben Sie eine gültige E-Mail-Adresse an, z. B. name@example.com.";
     }
   }
@@ -378,9 +392,12 @@ function openCustomerForm(panel, customer, done) {
   const rows = {};
   const notes = {};
   for (const field of FIELDS) {
-    // Aufbau wie field() in shared/dom.js: Beschriftung, Feld und Meldung untereinander.
-    const row = document.createElement("label");
-    row.className = "form-field";
+    // Aufbau wie field() in shared/dom.js: Beschriftung und Feld im <label class="form-field">.
+    // Die Meldung steht darunter, aber außerhalb des <label>: Sonst läse ein Screenreader sie
+    // als Teil des Feldnamens. Verknüpft ist sie über aria-describedby (Review PR #11, Punkt 4).
+    const row = document.createElement("div");
+    const fieldLabel = document.createElement("label");
+    fieldLabel.className = "form-field";
     const label = document.createElement("span");
     const input = document.createElement(field.multiline ? "textarea" : "input");
     input.id = `customers-field-${field.key}`;
@@ -404,7 +421,8 @@ function openCustomerForm(panel, customer, done) {
       touched.add(field.key);
       update();
     });
-    row.append(label, input, note);
+    fieldLabel.append(label, input);
+    row.append(fieldLabel, note);
     form.append(row);
     inputs[field.key] = input;
     rows[field.key] = row;
@@ -420,16 +438,23 @@ function openCustomerForm(panel, customer, done) {
 
   // Felder zur Kundenart zeigen, Pflichtfelder markieren, Eingaben sofort prüfen. Solange etwas
   // fehlt, ist der Knopf zum Speichern gesperrt (entering-data.md).
+  // Beim Bearbeiten: die gespeicherte E-Mail-Adresse. Ist sie ungültig, steht sofort ein Hinweis
+  // am Feld (nicht erst nach dem Tippen), damit niemand rätselt.
+  const storedEmail = editing ? (customer.email ?? "") : null;
+  const storedEmailInvalid = Boolean(storedEmail) && !EMAIL_PATTERN.test(storedEmail);
+
   function update() {
-    const errors = validateCustomer(type, currentValues());
+    const errors = validateCustomer(type, currentValues(), storedEmail);
     for (const { label, note, field } of Object.values(notes)) {
       const visible = belongsTo(field, type);
       rows[field.key].hidden = !visible;
       label.textContent = field.label + (field.required?.includes(type) ? " (Pflicht)" : "");
       const shown = visible && (attempted || touched.has(field.key));
       const text = shown ? (errors[field.key] ?? "") : "";
-      note.textContent = text;
-      inputs[field.key].setAttribute("aria-invalid", String(Boolean(text)));
+      const stillStored =
+        field.key === "email" && storedEmailInvalid && inputs.email.value.trim() === storedEmail;
+      note.textContent = text || (stillStored ? STORED_EMAIL_NOTICE : "");
+      inputs[field.key].setAttribute("aria-invalid", String(Boolean(text) || stillStored));
     }
     save.disabled = Object.keys(errors).length > 0;
   }
@@ -447,7 +472,7 @@ function openCustomerForm(panel, customer, done) {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (Object.keys(validateCustomer(type, currentValues())).length > 0) {
+    if (Object.keys(validateCustomer(type, currentValues(), storedEmail)).length > 0) {
       attempted = true;
       update();
       return;

@@ -23,7 +23,9 @@ Abfragen laufen nur über `shared/api.js`: Lesen mit `getJson()`, Schreiben mit
 Seite neu und zeigt die Anmeldung. Eigene CSS-Klassen gibt es noch nicht. Der Reiter benutzt die
 gemeinsamen Klassen aus `style.css` wie die anderen Reiter: `button` für die Hauptaktion („Neuer
 Kunde“, „Kunde anlegen“, „Archivieren“ …), `button-quiet` für alle anderen Knöpfe, `form`,
-`form-field` (Beschriftung, Feld, Meldung untereinander – wie `field()` in `shared/dom.js`),
+`form-field` (Beschriftung und Feld wie `field()` in `shared/dom.js`; die Meldung steht darunter,
+aber außerhalb des `<label>` und ist über `aria-describedby` verknüpft – so liest ein Screenreader
+nur „E-Mail“ als Feldnamen),
 `form-check` für Häkchen und Auswahl, `form-hint` für Meldungen am Feld, `form-actions` für
 Knopfreihen und `form-message` für Fehler im Dialog; dazu `hint`, `empty`, `status`. Ohne
 gemeinsame Klasse bleiben `<details>`, der Rahmen von `<dialog>` und `<fieldset>` (Steckbrief D13).
@@ -40,7 +42,10 @@ gemeinsame Klasse bleiben `<details>`, der Rahmen von `<dialog>` und `<fieldset>
   `name@example.com`. Anzeige, Formular und Prüfung nutzen dieselbe Liste.
 - **E-Mail:** freiwillig. Ist sie ausgefüllt, prüft `validateCustomer()` sie mit `EMAIL_PATTERN` –
   demselben Muster wie `EMAIL_PATTERN` in `service.py` (ein Test vergleicht beide): genau ein `@`,
-  davor etwas, danach ein Name mit Punkt, keine Leerzeichen.
+  davor etwas; danach mindestens zwei durch Punkte getrennte, nicht leere Teile; keine Leerzeichen
+  und keine spitzen Klammern. Beim Bearbeiten wird eine **unveränderte** gespeicherte Adresse
+  nicht geprüft (`storedEmail`); ist sie ungültig (aus der Zeit vor der Prüfung), steht sofort
+  der Hinweis `STORED_EMAIL_NOTICE` am Feld, und Speichern bleibt möglich.
 - **Formular** (`openCustomerForm`): ein `<dialog>` mit Kundenart als Auswahl (Privatkunde/Firma);
   es zeigt nur die Felder dieser Art. `validateCustomer()` prüft bei jeder Eingabe; Meldungen
   erscheinen unter dem Feld, sobald jemand hineingetippt oder „Speichern“ versucht hat. Solange
@@ -93,12 +98,13 @@ Wegen `Depends(...)` im Parameter steht oben in `api.py` `# ruff: noqa: B008`.
 
 | Funktion | Was sie tut |
 | --- | --- |
-| `check_customer_input(data)` | Entfernt Leerzeichen und prüft die Pflicht: Nachname (privat) bzw. Firmenname (Firma); eine angegebene E-Mail muss zu `EMAIL_PATTERN` passen („Die E-Mail-Adresse ist ungültig …“ → 422). Gilt auch beim Bearbeiten und in `tools.py`. Speichert nichts. |
-| `create_customer(session, data)` | Prüft, bildet Anzeigename und Suchtext, speichert. |
+| `check_customer_input(data, check_email=True)` | Entfernt Leerzeichen und prüft die Pflicht: Nachname (privat) bzw. Firmenname (Firma); eine angegebene E-Mail muss zu `EMAIL_PATTERN` passen („Die E-Mail-Adresse ist ungültig …“ → 422). `check_email=False` lässt die E-Mail aus. Speichert nichts. |
+| `create_customer(session, data)` | Prüft, holt die Nummer über `_next_customer_id()`, bildet Anzeigename und Suchtext, speichert. |
+| `_next_customer_id(session)` | Nächste Kundennummer: größer als die höchste vorhandene, die höchste je vergebene (`sqlite_sequence`, nur mit AUTOINCREMENT) und die höchste Kundennummer eines Projekts (`_highest_project_customer_id`, über `projects.service.list_projects(include_archived=True)`; Import in der Funktion gegen einen Import-Kreis). |
 | `get_customer(session, customer_id)` | Ein Kunde, auch archiviert; unbekannte Nummer → `None` (für andere Features). |
 | `require_customer(session, customer_id)` | Wie `get_customer`, aber unbekannte Nummer → `CustomerError` `nicht_gefunden` (für die API). |
 | `list_customers(session, query=None, include_archived=False)` | Kunden alphabetisch, ohne archivierte; `query` sucht wortweise im Suchtext. |
-| `check_customer_update(session, customer_id, changes)` | Wie sähe der Kunde nach der Änderung aus? Prüft alles, speichert nichts (Vorschau). |
+| `check_customer_update(session, customer_id, changes)` | Wie sähe der Kunde nach der Änderung aus? Prüft alles, die E-Mail aber nur, wenn sie sich ändert – eine alte ungültige Adresse sperrt keine anderen Änderungen. Speichert nichts (Vorschau). |
 | `update_customer(session, customer_id, changes)` | Ändert nur mitgeschickte Felder: prüft über `check_customer_update`, speichert dann. |
 | `archive_customer` / `restore_customer` | Setzt bzw. löscht das Kennzeichen `archived`. |
 | `delete_customer(session, customer_id)` | Löscht endgültig – vorläufig nur archivierte Kunden. |
@@ -112,7 +118,7 @@ Fachliche Fehler sind `CustomerError` mit `code`: `ungueltig`, `nicht_gefunden`,
 
 | Tabelle | Spalten (wichtigste) | Verweist auf |
 | --- | --- | --- |
-| `customer` | `id` (ganze Zahl), `customer_type`, `name`, `company_name`, `first_name`, `last_name`, `street`, `zip`, `city`, `phone`, `email`, `note`, `search_text`, `archived`, `created_at`, `updated_at` | – |
+| `customer` | `id` (ganze Zahl, mit `sqlite_autoincrement`: nie zweimal vergeben), `customer_type`, `name`, `company_name`, `first_name`, `last_name`, `street`, `zip`, `city`, `phone`, `email`, `note`, `search_text`, `archived`, `created_at`, `updated_at` | – (F3 `projects_project.customer_id` verweist hierher) |
 
 `name` und `search_text` bildet nur der Service. Bankdaten werden nicht gespeichert.
 
