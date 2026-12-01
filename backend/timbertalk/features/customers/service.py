@@ -11,12 +11,13 @@ import csv
 import io
 import re
 
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session, func, select, text
 
 from timbertalk.features.customers.models import (
     Customer,
     CustomerInput,
+    CustomerRead,
     CustomerUpdate,
     now_utc,
 )
@@ -26,6 +27,11 @@ from timbertalk.features.customers.models import (
 # und keine spitzen Klammern. Mehr prüft sie bewusst nicht – ob es die Adresse gibt, weiß nur der
 # Mailserver. Der Reiter (customers.js) benutzt dasselbe Muster; ein Test vergleicht beide.
 EMAIL_PATTERN = re.compile(r"^[^@\s<>]+@[^@\s<>.]+(\.[^@\s<>.]+)+$")
+
+
+# So oft versucht create_customer(), eine freie Kundennummer zu bekommen, wenn mehrere Personen
+# im selben Moment Kunden anlegen.
+CREATE_ATTEMPTS = 20
 
 
 class CustomerError(ValueError):
@@ -92,6 +98,18 @@ def _highest_project_customer_id(session: Session) -> int:
         return 0
     numbers = [p.customer_id for p in projects.list_projects(session, include_archived=True)]
     return max(numbers, default=0)
+
+
+def _count_projects(session: Session, customer_id: int) -> int:
+    """Wie viele Projekte (F3) der Kunde hat, auch archivierte. Gibt es F3 nicht, 0.
+
+    Import in der Funktion aus demselben Grund wie oben.
+    """
+    try:
+        from timbertalk.features.projects import service as projects
+    except ImportError:
+        return 0
+    return len(projects.list_projects_for_customer(session, customer_id, include_archived=True))
 
 
 def _highest_used_customer_id(session: Session) -> int:
@@ -182,15 +200,54 @@ def list_customers(
     return sorted(customers, key=lambda customer: (customer.name.casefold(), customer.id))
 
 
+# Notizen und archivierte Kunden sieht nur, wer Kunden pflegen darf (Steckbrief D11). Die API fragt
+# deshalb über diese beiden Funktionen; sees_all sagt, ob das Konto alles sehen darf.
+
+
+def _read(customer: Customer, sees_all: bool) -> CustomerRead:
+    """Der Kunde für die API, ohne sees_all ohne Notiz."""
+    result = CustomerRead.model_validate(customer, from_attributes=True)
+    if not sees_all:
+        result.note = None
+    return result
+
+
+def read_customer(session: Session, customer_id: int, sees_all: bool) -> CustomerRead:
+    """Ein Kunde für die API. Ohne sees_all gibt es archivierte Kunden nicht (nicht_gefunden)."""
+    customer = require_customer(session, customer_id)
+    if customer.archived and not sees_all:
+        # Dieselbe Meldung wie bei einer unbekannten Nummer, damit sie nichts verrät.
+        raise CustomerError("nicht_gefunden", f"Kunde {customer_id} gibt es nicht.")
+    return _read(customer, sees_all)
+
+
+def read_customers(
+    session: Session, sees_all: bool, query: str | None = None, include_archived: bool = False
+) -> list[CustomerRead]:
+    """Die Kundenliste für die API. Ohne sees_all nie archivierte Kunden und ohne Notizen."""
+    customers = list_customers(session, query, include_archived=include_archived and sees_all)
+    return [_read(customer, sees_all) for customer in customers]
+
+
 # --- Schreiben ------------------------------------------------------------------------
 
 
 def create_customer(session: Session, data: CustomerInput) -> Customer:
-    """Legt einen Kunden an und gibt ihn mit seiner neuen Nummer zurück."""
+    """Legt einen Kunden an und gibt ihn mit seiner neuen Nummer zurück.
+
+    Legt im selben Moment jemand anderes einen Kunden an, ist die berechnete Nummer beim Speichern
+    schon vergeben (IntegrityError). Dann wird mit der nächsten Nummer erneut gespeichert.
+    """
     cleaned = check_customer_input(data)
-    customer = Customer(id=_next_customer_id(session), name="")
-    _apply(customer, cleaned)
-    return _save(session, customer)
+    for attempt in range(1, CREATE_ATTEMPTS + 1):
+        customer = Customer(id=_next_customer_id(session), name="")
+        _apply(customer, cleaned)
+        try:
+            return _save(session, customer)
+        except IntegrityError:
+            session.rollback()
+            if attempt == CREATE_ATTEMPTS:
+                raise
 
 
 def check_customer_update(
@@ -238,14 +295,22 @@ def restore_customer(session: Session, customer_id: int) -> Customer:
 def delete_customer(session: Session, customer_id: int) -> None:
     """Löscht einen Kunden endgültig.
 
-    Vorläufige Regel (Steckbrief D3): nur archivierte Kunden. Ob zusätzlich Projekte geprüft
-    werden und wie eine DSGVO-Löschung abläuft, ist noch offen.
+    Nur archivierte Kunden ohne Projekte (Steckbrief D3): Sonst blieben Projekte ohne Kunden
+    zurück. Auch archivierte Projekte zählen. Wie eine DSGVO-Löschung abläuft, ist noch offen.
     """
     customer = require_customer(session, customer_id)
     if not customer.archived:
         raise CustomerError(
             "nicht_archiviert",
             "Nur archivierte Kunden lassen sich löschen. Bitte erst archivieren.",
+        )
+    count = _count_projects(session, customer_id)
+    if count:
+        projects_text = "1 Projekt" if count == 1 else f"{count} Projekte"
+        raise CustomerError(
+            "hat_projekte",
+            f"„{customer.name}“ hat noch {projects_text} (auch archivierte zählen) und lässt sich "
+            "deshalb nicht löschen. Der Kunde bleibt archiviert.",
         )
     session.delete(customer)
     session.commit()
@@ -279,11 +344,20 @@ def _safe_cell(value: str) -> str:
     return f"'{value}" if value.startswith(_FORMULA_START) else value
 
 
-def export_customers_csv(session: Session, include_archived: bool = False) -> bytes:
-    """Die Kundenliste als CSV-Datei für Excel: Semikolon, UTF-8 mit BOM (für Umlaute)."""
+def export_customers_csv(
+    session: Session, include_archived: bool = False, sees_all: bool = True
+) -> bytes:
+    """Die Kundenliste als CSV-Datei für Excel: Semikolon, UTF-8 mit BOM (für Umlaute).
+
+    Ohne sees_all fehlen archivierte Kunden, und die Spalte „Notiz“ bleibt leer (Steckbrief D11).
+    """
+    columns = dict(EXPORT_COLUMNS)
+    if not sees_all:
+        include_archived = False
+        columns["Notiz"] = lambda c: ""
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
-    writer.writerow(EXPORT_COLUMNS.keys())
+    writer.writerow(columns.keys())
     for customer in list_customers(session, include_archived=include_archived):
-        writer.writerow(_safe_cell(column(customer)) for column in EXPORT_COLUMNS.values())
+        writer.writerow(_safe_cell(column(customer)) for column in columns.values())
     return buffer.getvalue().encode("utf-8-sig")

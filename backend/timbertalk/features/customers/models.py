@@ -68,7 +68,10 @@ class CustomerInput(SQLModel):
 
 
 class CustomerRead(SQLModel):
-    """Ein Kunde, wie die API ihn zurückgibt – ohne den internen Suchtext."""
+    """Ein Kunde, wie die API ihn zurückgibt – ohne den internen Suchtext.
+
+    note ist None, wenn das Konto Notizen nicht sehen darf (Steckbrief D11).
+    """
 
     id: int
     customer_type: str
@@ -81,7 +84,7 @@ class CustomerRead(SQLModel):
     city: str
     phone: str
     email: str
-    note: str
+    note: str | None
     archived: bool
     created_at: datetime
     updated_at: datetime

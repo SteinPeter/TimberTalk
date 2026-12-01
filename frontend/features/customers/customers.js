@@ -7,10 +7,11 @@
 // (Steckbrief docs/features/F02-customers.md, D6).
 // Aussehen: nur die gemeinsamen Klassen aus style.css wie in den anderen Reitern – button,
 // button-quiet, form, form-field, form-check, form-hint, form-actions, form-message, dazu hint,
-// empty und status. Eigene Klassen customers-* kommen erst mit der Freigabe für style.css.
+// empty und status. Eigene Klassen: customers-dialog und customers-type (Kundenart).
 
 import { API_BASE } from "../../config.js";
 import { getJson, sendJson } from "../../shared/api.js";
+import { can } from "../../shared/session.js";
 
 export const id = "customers";
 export const title = "Kunden";
@@ -137,7 +138,7 @@ export function errorMessage(error) {
   const texts = {
     403: "Dafür fehlt Ihnen das Recht.",
     404: "Diesen Kunden gibt es nicht mehr. Bitte schließen Sie den Dialog und suchen Sie neu.",
-    409: "Nur archivierte Kunden lassen sich endgültig löschen. Bitte erst archivieren.",
+    409: "Nur archivierte Kunden ohne Projekte lassen sich endgültig löschen.",
     422: "Die Angaben wurden abgelehnt. Bitte prüfen Sie Pflichtfelder und E-Mail-Adresse.",
   };
   if (status) {
@@ -169,9 +170,9 @@ export async function render(panel) {
   // Nur fester Text aus dieser Datei – Daten aus der API kommen später mit textContent.
   panel.innerHTML = `
     <h1>Kunden</h1>
-    <p class="hint">Kunden suchen, ansehen und pflegen.</p>
+    <p class="hint" data-role="intro">Kunden suchen, ansehen und pflegen.</p>
 
-    <div class="form-actions">
+    <div class="form-actions" data-role="actions">
       <button type="button" class="button" data-role="new">Neuer Kunde</button>
       <button type="button" class="button-quiet" data-role="export">Als CSV exportieren</button>
     </div>
@@ -191,8 +192,26 @@ export async function render(panel) {
     <div data-role="list"></div>
   `;
 
+  // Ohne Recht fehlen die Knöpfe, statt erst beim Klick abgelehnt zu werden (Steckbrief D11).
+  // Die eigentliche Prüfung macht die API.
+  if (!can("customers.manage")) {
+    panel.querySelector('[data-role="new"]').remove();
+    panel.querySelector('[data-role="intro"]').textContent = "Kunden suchen und ansehen.";
+  }
+  if (!can("customers.export")) {
+    panel.querySelector('[data-role="export"]').remove();
+  }
+  const actions = panel.querySelector('[data-role="actions"]');
+  if (actions.children.length === 0) {
+    actions.remove();
+  }
+
   const search = panel.querySelector('input[name="q"]');
   const archived = panel.querySelector('input[name="archived"]');
+  if (!can("customers.manage")) {
+    // Archivierte Kunden und Notizen liefert die API nur mit diesem Recht.
+    archived.closest("label").remove();
+  }
   const exportButton = panel.querySelector('[data-role="export"]');
   const feedback = panel.querySelector('[data-role="feedback"]');
   const count = panel.querySelector('[data-role="count"]');
@@ -245,8 +264,8 @@ export async function render(panel) {
     }
   }
 
-  panel.querySelector('[data-role="new"]').addEventListener("click", () => openAction("create"));
-  exportButton.addEventListener("click", () => downloadExport(archived.checked));
+  panel.querySelector('[data-role="new"]')?.addEventListener("click", () => openAction("create"));
+  exportButton?.addEventListener("click", () => downloadExport(archived.checked));
 
   // Suchen schon beim Tippen, aber erst nach einer kurzen Pause.
   let timer;
@@ -319,20 +338,24 @@ function customerDetails(customer) {
   return details;
 }
 
-// Die Aktionen zu einem Kunden. Löschen gibt es nach der vorläufigen Regel nur für archivierte.
+// Die Aktionen zu einem Kunden, soweit das eigene Konto sie darf (D11). Löschen gibt es nach der
+// vorläufigen Regel nur für archivierte. Ohne erlaubte Aktion: leerer Text statt leerer Knopfreihe.
 function customerActions(customer, openAction) {
+  const choices = [];
+  if (can("customers.manage")) {
+    choices.push(["update", "Bearbeiten …"]);
+    choices.push(
+      customer.archived ? ["restore", "Wiederherstellen …"] : ["archive", "Archivieren …"],
+    );
+  }
+  if (customer.archived && can("customers.delete")) {
+    choices.push(["delete", "Endgültig löschen …"]);
+  }
+  if (choices.length === 0) {
+    return "";
+  }
   const actions = document.createElement("div");
   actions.className = "form-actions";
-  const choices = customer.archived
-    ? [
-        ["update", "Bearbeiten …"],
-        ["restore", "Wiederherstellen …"],
-        ["delete", "Endgültig löschen …"],
-      ]
-    : [
-        ["update", "Bearbeiten …"],
-        ["archive", "Archivieren …"],
-      ];
   for (const [action, label] of choices) {
     actions.append(button(label, () => openAction(action, customer), "button-quiet"));
   }
@@ -345,6 +368,7 @@ function customerActions(customer, openAction) {
 function openCustomerForm(panel, customer, done) {
   const editing = Boolean(customer);
   const dialog = document.createElement("dialog");
+  dialog.className = "customers-dialog";
   dialog.setAttribute("aria-labelledby", "customers-form-title");
   const form = document.createElement("form");
   form.className = "form";
@@ -360,6 +384,7 @@ function openCustomerForm(panel, customer, done) {
 
   // Kundenart als Auswahl statt Texteingabe.
   const typeBox = document.createElement("fieldset");
+  typeBox.className = "customers-type";
   const legend = document.createElement("legend");
   legend.textContent = "Kundenart";
   typeBox.append(legend);
@@ -517,6 +542,7 @@ const CONFIRM_TEXTS = {
 function openConfirmDialog(panel, action, customer, done) {
   const texts = CONFIRM_TEXTS[action];
   const dialog = document.createElement("dialog");
+  dialog.className = "customers-dialog";
   dialog.setAttribute("role", "alertdialog");
   dialog.setAttribute("aria-labelledby", "customers-confirm-title");
 

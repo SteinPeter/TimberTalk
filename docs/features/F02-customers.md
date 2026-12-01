@@ -10,8 +10,8 @@
 > alte ungültige E-Mail sperrt das Bearbeiten nicht mehr, Meldungen außerhalb des Feldnamens,
 > strengeres E-Mail-Muster.
 > Offen: Registrierung und Bestätigung der KI-Werkzeuge (S-09/S-10), `kunde_anlegen` nach S-11
-> (D9), DSGVO-Löschung und Kunden mit Projekten (D3), Rechte für Kunden (D11), Aussehen des
-> Dialogs (D13).
+> (D9), DSGVO-Löschung (D3).
+> Rechte für Kunden sind eingebaut und vom Team bestätigt (D11).
 >
 > Drei Arten von Angaben werden hier auseinandergehalten:
 > - **bestätigt** – Anforderungen aus AP-1.4 und die Freigabe dieses Steckbriefs;
@@ -133,21 +133,20 @@ aus Datenbank, Liste und Export entfernt. **Nicht geklärt und nicht umgesetzt:*
 1. **Löschen auf Verlangen (Art. 17 DSGVO)** gegen **Aufbewahrungspflichten** (z. B. § 257 HGB,
    § 147 AO für Rechnungen und Geschäftsbriefe): Darf ein Kunde mit Rechnungen gelöscht werden,
    oder werden seine Daten stattdessen anonymisiert?
-2. **Kunden mit Projekten:** Löschen sperren, anonymisieren oder mit den Projekten löschen?
-   F3 ist jetzt in `main`; eine Prüfung über `projects.service` wäre möglich, ist aber als
-   Änderung der Löschregel noch nicht bestätigt. Heute bleiben die Projekte eines gelöschten
-   Kunden mit dessen Nummer stehen; ein neuer Kunde bekommt diese Nummer nie (D14).
+2. **Kunden mit Projekten:** Gesperrt (vom Team am 2026-12-01 entschieden, D3): Ein Kunde mit
+   Projekten, auch archivierten, lässt sich nicht löschen. Offen bleibt, wie ein Löschverlangen
+   nach Art. 17 bei so einem Kunden erfüllt wird; F3 kann Projekte nur archivieren, nicht löschen.
 3. **Auskunft (Art. 15) und Datenübertragbarkeit (Art. 20):** Export für einen einzelnen Kunden?
 4. **Nachweis:** Wird eine Löschung protokolliert (wer, wann), ohne die gelöschten Daten zu behalten?
 5. **Datensicherungen:** Wie lange bleiben gelöschte Kunden in Sicherungen (Feature `backup`)?
-6. **Berechtigung:** Wer darf löschen und exportieren (Feature `accounts`, siehe D11)?
+6. **Berechtigung:** Umgesetzt mit `customers.delete` und `customers.export` (D11).
 7. **Exportdateien:** Sie enthalten personenbezogene Daten; Hinweis zum Umgang in der Oberfläche?
 8. **Änderungsprotokoll (F11):** Die gemeinsame Middleware schreibt bei jeder Änderung die
    gesendeten Angaben (Name, Adresse, Telefon, E-Mail, Notiz) gekürzt in das Protokoll. Nach dem
    Löschen eines Kunden stehen sie dort weiter. Wie lange bleibt das Protokoll, und reicht für
    Kunden „wer, wann, welcher Kunde“ ohne Inhalte? Zu klären mit F11 – nicht in F2 änderbar.
 
-Die Löschregel wird erst geändert, wenn diese Punkte fachlich entschieden sind.
+Weiter geändert wird die Löschregel erst, wenn die offenen Punkte fachlich entschieden sind.
 
 ## KI-Werkzeuge nach S-11 (vorläufig: Entwurf Version 0.1)
 
@@ -216,21 +215,19 @@ Zusatzfelder. Sie kommen nur mit bestätigter fachlicher Anforderung. Geldbeträ
 
 Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der Tabelle darunter.
 
-- **Berechtigungen (D11):** Heute darf jede angemeldete Person Kunden sehen, anlegen, ändern,
-  archivieren, löschen und exportieren. Welche Rollen was dürfen, ist nicht entschieden; ein Recht
-  braucht eine Zeile in der gemeinsamen Datei `features/accounts/permissions.py`.
+- **Berechtigungen (D11):** Eingebaut, Voreinstellung am 2026-12-01 vom Team bestätigt. Sie lässt
+  sich unter „Rollen und Rechte“ ändern.
 - **S-09 (D1):** Werkzeugkatalog fehlt; `kunde_suchen`, `kunde_aendern`, `kunde_archivieren` sind
   in `tools.py` nur vorbereitet, nicht registriert.
 - **S-10 (D2):** Bestätigung von Entwürfen fehlt; F2 baut sie nicht nach.
 - **S-11 (D9, D10):** `kunde_anlegen` kennt nur `name` (D9); erlaubte Schlüssel in `felder` (D10).
-- **DSGVO (D3):** Löschen gegen Aufbewahrungspflichten, Kunden mit Projekten, Auskunft, Nachweis,
+- **DSGVO (D3):** Löschen gegen Aufbewahrungspflichten, Auskunft, Nachweis,
   Sicherungen, Exportdateien und Kundendaten im Änderungsprotokoll – siehe „Datenschutz“.
 - **Demo-Daten (D12):** Weitgehend erledigt: `timbertalk/demo.py` aus `main` legt die Kunden der
   Beispielprojekte über `create_customer()` an (Familie Berger, Schulz, Weber). `customers/demo.py`
   (LD-09) bleibt eigenständig. Ob beides zusammengeführt wird, klärt ein eigener PR nach dem Merge.
-- **Aussehen (D13):** Dialograhmen und „Kundenart“ ohne gemeinsame Klasse; eine saubere Lösung
-  nur in F2-Dateien gibt es nicht (siehe Tabelle).
-- **Kunden mit Projekten löschen (D3):** Projekte bleiben mit der alten Kundennummer stehen.
+- **Aussehen (D13):** Erledigt mit eigenen Klassen in `style.css`.
+- **Kunden mit Projekten löschen (D3):** Gesperrt; offen ist das Löschverlangen (Art. 17).
 
 ## Offene Entscheidungen
 
@@ -238,7 +235,7 @@ Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der T
 | --- | --- | --- |
 | D1 | **S-09:** Dekorator, Felder und Aufrufkonvention des gemeinsamen Werkzeugkatalogs (AP-0.5, `drafts`) – existiert noch nicht. | Übersetzung und Prüfung in `tools.py`; nichts registriert, kein eigener Katalog. |
 | D2 | **S-10:** Wer bestätigt schreibende Werkzeuge, welchen Hook ruft S-10 auf, wie wird der Versionsstand geprüft? | Nicht bauen. `check_customer_input()` und `check_customer_update()` prüfen ohne zu schreiben (Vorschau). |
-| D3 | **Löschen/DSGVO:** siehe „Datenschutz“, auch „Kunden mit Projekten“. | Nur archivierte Kunden löschbar. Eine Sperre für Kunden mit Projekten (Vorschlag aus dem Review zu PR #11) ist nicht umgesetzt, weil sie die Löschregel ändert – erst nach Entscheidung. |
+| D3 | **Löschen/DSGVO:** siehe „Datenschutz“. | Löschbar sind nur archivierte Kunden ohne Projekte, auch archivierte Projekte zählen (vom Team am 2026-12-01 entschieden). Geprüft über `projects.service`. Nicht geprüft werden offene Projektentwürfe (`projects_draft`), siehe D14. Aufbewahrungsfristen und DSGVO-Löschung sind noch offen. |
 | D4 | ~~S-11 als Exportformat~~ – erledigt: S-11 beschreibt KI-Werkzeuge, kein Exportformat. | Export nach Abschnitt „Export“ (LN-05). |
 | D5 | **Export vs. Backup:** Gehört der Export zu F2 oder zum Feature `backup`? | F2 exportiert nur die Kundenliste. |
 | D6 | ~~`shared/api.js` kann nur GET~~ – erledigt: `main` bietet `sendJson(method, path, body)`. | `sendChange()` ruft `sendJson()`; `WRITE_ENABLED = true`, im Browser mit Anmeldung geprüft. Fehlertexte kommen als Text in `detail`. |
@@ -246,10 +243,10 @@ Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der T
 | D8 | **Archivierte Kunden in Projekten:** Darf F3 einem archivierten Kunden ein Projekt geben? | `get_customer` liefert auch archivierte Kunden mit `archived`; F3 entscheidet. |
 | D9 | **`kunde_anlegen` in S-11 v0.1 hat nur `name`.** S-11 um Kundenart und Vor-/Nachname bzw. Firmenname ergänzen, oder `name` in F2 einer Kundenart zuordnen? | Nicht umgesetzt; Vorschlag an S-11: optionale Felder `kundenart`, `vorname`, `nachname`, `firmenname`. |
 | D10 | **`felder` in `kunde_aendern`:** Welche Schlüssel sind erlaubt, darf `name` geändert werden? | Erlaubt sind `strasse`, `plz`, `ort`, `telefon`, `email`; `name` wird abgewiesen (Code `offen`). |
-| D11 | **Rechte (F10):** Wer darf Kunden sehen, anlegen, ändern, archivieren, löschen und exportieren? `permissions.py` hat noch kein Kundenrecht. | Jede angemeldete Person darf alles. Ein Recht (z. B. `customers.edit`, `customers.delete`) braucht eine Zeile in der gemeinsamen Datei `permissions.py` – erst nach Abstimmung. |
+| D11 | **Rechte (F10):** Wer darf Kunden sehen, anlegen, ändern, archivieren, löschen und exportieren? | Eingebaut, Voreinstellung nach dem Vorbild F3 (`projects.manage`), vom Team am 2026-12-01 bestätigt: Sehen darf jede angemeldete Person, **Notizen und archivierte Kunden** aber nur, wer `customers.manage` hat (gilt auch für Suche, Einzelabruf und Export, der ohne dieses Recht keine Notizen enthält). `customers.manage` (anlegen, ändern, archivieren, wiederherstellen): Admin, Chef, Meister, Verwaltung. `customers.export`: Admin, Chef, Verwaltung. `customers.delete`: Admin, Chef. Geselle und Azubi sehen nur. Wer nur `customers.delete` ohne `customers.manage` hat, sieht keine archivierten Kunden und kann im Reiter deshalb nicht löschen. Der Name eines archivierten Kunden bleibt an seinen Projekten (F3) sichtbar. Änderbar unter „Rollen und Rechte“. |
 | D12 | **Demo-Daten (CLAUDE.md):** Features ergänzen den Beispielbetrieb in `backend/timbertalk/demo.py`. F2 hat eigene Demo-Daten in `customers/demo.py` (LD-09). | Teilweise überholt: `timbertalk/demo.py` aus `main` ruft schon `create_customer()` auf, sobald F2 da ist (geprüft: Berger 1, Schulz 2, Weber 3 mit ihren Projekten). Zusammenführen mit `DEMO_CUSTOMERS` in einem eigenen PR nach dem Merge. |
-| D13 | **Aussehen von Dialog und „Kundenart“:** Für den Rahmen von `<dialog>` und für `<fieldset>` gibt es keine gemeinsame Klasse; sie sehen aus wie im Browser, das Formular steht als Karte in der Karte. | Nur in F2-Dateien ginge es mit `style`-Angaben im JavaScript oder einer fremden Klasse (`accounts-dialog`, `projects-dialog`) – beides nicht sauber. Vorschlag: `.customers-dialog` in `style.css` nach dem Vorbild `.projects-dialog` (laut CLAUDE.md erlaubt), erst nach Freigabe. |
-| D14 | **Kundennummern wiederverwenden?** SQLite vergibt ohne AUTOINCREMENT die Nummer eines gelöschten Kunden neu – der neue Kunde erbte dessen Projekte (Review PR #11). | Erledigt in F2: AUTOINCREMENT für neue Tabellen; `_next_customer_id()` nimmt zusätzlich eine Nummer über jeder Kundennummer eines Projekts (über `projects.service`). Grenze: Eine schon bestehende Tabelle ohne AUTOINCREMENT kann die Nummer eines gelöschten Kunden **ohne** Projekte neu vergeben (keine Migrationen); offene Projektentwürfe von F3 (`projects_draft`) sind über `projects.service` nicht lesbar. |
+| D13 | ~~Aussehen von Dialog und „Kundenart“~~ – erledigt. | `.customers-dialog` (nach dem Vorbild `.projects-dialog`) und `.customers-type` in `style.css`; laut CLAUDE.md sind eigene Klassen `customers-…` erlaubt. |
+| D14 | **Kundennummern wiederverwenden?** SQLite vergibt ohne AUTOINCREMENT die Nummer eines gelöschten Kunden neu – der neue Kunde erbte dessen Projekte (Review PR #11). | Erledigt in F2: AUTOINCREMENT für neue Tabellen; `_next_customer_id()` nimmt zusätzlich eine Nummer über jeder Kundennummer eines Projekts (über `projects.service`). Legen mehrere Personen gleichzeitig Kunden an, versucht `create_customer()` es mit der nächsten Nummer erneut. Grenze: Eine schon bestehende Tabelle ohne AUTOINCREMENT kann die Nummer eines gelöschten Kunden **ohne** Projekte neu vergeben (keine Migrationen); offene Projektentwürfe von F3 (`projects_draft`) sind über `projects.service` nicht lesbar. |
 
 ## Nicht dabei
 

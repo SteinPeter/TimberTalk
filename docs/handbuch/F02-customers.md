@@ -20,7 +20,8 @@
 
 Abfragen laufen nur über `shared/api.js`: Lesen mit `getJson()`, Schreiben mit
 `sendJson(method, path, body)`. Beide schicken das Anmelde-Cookie mit; bei 401 lädt `api.js` die
-Seite neu und zeigt die Anmeldung. Eigene CSS-Klassen gibt es noch nicht. Der Reiter benutzt die
+Seite neu und zeigt die Anmeldung. Eigene CSS-Klassen: `customers-dialog` (Formular und
+Rückfragen) und `customers-type` (Kundenart). Der Reiter benutzt die
 gemeinsamen Klassen aus `style.css` wie die anderen Reiter: `button` für die Hauptaktion („Neuer
 Kunde“, „Kunde anlegen“, „Archivieren“ …), `button-quiet` für alle anderen Knöpfe, `form`,
 `form-field` (Beschriftung und Feld wie `field()` in `shared/dom.js`; die Meldung steht darunter,
@@ -28,7 +29,7 @@ aber außerhalb des `<label>` und ist über `aria-describedby` verknüpft – so
 nur „E-Mail“ als Feldnamen),
 `form-check` für Häkchen und Auswahl, `form-hint` für Meldungen am Feld, `form-actions` für
 Knopfreihen und `form-message` für Fehler im Dialog; dazu `hint`, `empty`, `status`. Ohne
-gemeinsame Klasse bleiben `<details>`, der Rahmen von `<dialog>` und `<fieldset>` (Steckbrief D13).
+gemeinsame Klasse bleibt `<details>`.
 
 - **Liste:** `GET /api/customers` über `getJson()`. Jeder Kunde ist ein `<details>`: die Zeile
   zeigt Name und Ort, aufgeklappt die Daten als `<dl class="status">` und die Aktionen.
@@ -73,21 +74,24 @@ gemeinsame Klasse bleiben `<details>`, der Rahmen von `<dialog>` und `<fieldset>
 
 | Methode und Adresse | Service-Funktion | Was sie tut |
 | --- | --- | --- |
-| `GET /api/customers?q=&include_archived=` | `list_customers()` | Liste und Suche, ohne archivierte |
+| `GET /api/customers?q=&include_archived=` | `read_customers()` | Liste und Suche, ohne archivierte |
 | `GET /api/customers/export.csv?include_archived=` | `export_customers_csv()` | CSV-Datei `kunden.csv` zum Herunterladen |
-| `GET /api/customers/{customer_id}` | `require_customer()` | Ein Kunde, auch archiviert |
+| `GET /api/customers/{customer_id}` | `read_customer()` | Ein Kunde, mit `customers.manage` auch archiviert und mit Notiz |
 | `POST /api/customers` | `create_customer()` | Anlegen → 201 |
 | `PATCH /api/customers/{customer_id}` | `update_customer()` | Mitgeschickte Felder ändern |
 | `POST /api/customers/{customer_id}/archive` | `archive_customer()` | Archivieren |
 | `POST /api/customers/{customer_id}/restore` | `restore_customer()` | Wiederherstellen |
-| `DELETE /api/customers/{customer_id}` | `delete_customer()` | Endgültig löschen, nur archivierte → 204 |
+| `DELETE /api/customers/{customer_id}` | `delete_customer()` | Endgültig löschen, nur archivierte ohne Projekte → 204 |
 
-Fehler: `nicht_gefunden` → 404, `ungueltig` → 422, `nicht_archiviert` → 409, jeweils mit der
+Fehler: `nicht_gefunden` → 404, `ungueltig` → 422, `nicht_archiviert` und `hat_projekte` → 409, jeweils mit der
 deutschen Meldung als Text: `{"detail": "Kunde 4 gibt es nicht."}` – so zeigt `shared/api.js` sie
 an. Falsche Kundenart oder zu lange Texte → 422 von FastAPI.
 
 Anmeldung: `main.py` hängt `require_login` an den Router; ohne Anmeldung antwortet jeder
-Endpunkt, auch `export.csv`, mit 401. Ein eigenes Recht für Kunden gibt es nicht (Steckbrief D11).
+Endpunkt, auch `export.csv`, mit 401. Rechte (Steckbrief D11), geprüft mit
+`require(…)` aus `accounts/deps.py`, sonst 403: Sehen darf jede angemeldete Person, Notizen (sonst `note: null`) und archivierte Kunden (sonst 404) nur mit `customers.manage`. `customers.manage` (anlegen, ändern, archivieren, wiederherstellen): Admin, Chef, Meister, Verwaltung. `customers.export`: Admin, Chef, Verwaltung. `customers.delete`: Admin, Chef.
+Der Reiter blendet Knöpfe und „Archivierte zeigen“ ohne Recht mit `can(…)` aus `shared/session.js` aus.
+
 Änderungsprotokoll (F11): Die ändernden Endpunkte haben `summary` – „Kunde anlegen“, „Kunde
 bearbeiten“, „Kunde archivieren“, „Kunde wiederherstellen“, „Kunde löschen“; der Bereich ist der
 Tag „Kunden“.
@@ -99,19 +103,20 @@ Wegen `Depends(...)` im Parameter steht oben in `api.py` `# ruff: noqa: B008`.
 | Funktion | Was sie tut |
 | --- | --- |
 | `check_customer_input(data, check_email=True)` | Entfernt Leerzeichen und prüft die Pflicht: Nachname (privat) bzw. Firmenname (Firma); eine angegebene E-Mail muss zu `EMAIL_PATTERN` passen („Die E-Mail-Adresse ist ungültig …“ → 422). `check_email=False` lässt die E-Mail aus. Speichert nichts. |
-| `create_customer(session, data)` | Prüft, holt die Nummer über `_next_customer_id()`, bildet Anzeigename und Suchtext, speichert. |
+| `create_customer(session, data)` | Prüft, holt die Nummer über `_next_customer_id()`, bildet Anzeigename und Suchtext, speichert. Ist die Nummer inzwischen vergeben, weil jemand gleichzeitig einen Kunden anlegt (`IntegrityError`), versucht es die Funktion mit der nächsten Nummer erneut, höchstens `CREATE_ATTEMPTS`-mal. |
 | `_next_customer_id(session)` | Nächste Kundennummer: größer als die höchste vorhandene, die höchste je vergebene (`sqlite_sequence`, nur mit AUTOINCREMENT) und die höchste Kundennummer eines Projekts (`_highest_project_customer_id`, über `projects.service.list_projects(include_archived=True)`; Import in der Funktion gegen einen Import-Kreis). |
 | `get_customer(session, customer_id)` | Ein Kunde, auch archiviert; unbekannte Nummer → `None` (für andere Features). |
 | `require_customer(session, customer_id)` | Wie `get_customer`, aber unbekannte Nummer → `CustomerError` `nicht_gefunden` (für die API). |
 | `list_customers(session, query=None, include_archived=False)` | Kunden alphabetisch, ohne archivierte; `query` sucht wortweise im Suchtext. |
 | `check_customer_update(session, customer_id, changes)` | Wie sähe der Kunde nach der Änderung aus? Prüft alles, die E-Mail aber nur, wenn sie sich ändert – eine alte ungültige Adresse sperrt keine anderen Änderungen. Speichert nichts (Vorschau). |
 | `update_customer(session, customer_id, changes)` | Ändert nur mitgeschickte Felder: prüft über `check_customer_update`, speichert dann. |
+| `read_customer` / `read_customers` | Wie `require_customer` / `list_customers`, aber für die API: ohne `sees_all` (Recht `customers.manage`) keine archivierten Kunden und `note` = `None`. |
 | `archive_customer` / `restore_customer` | Setzt bzw. löscht das Kennzeichen `archived`. |
-| `delete_customer(session, customer_id)` | Löscht endgültig – vorläufig nur archivierte Kunden. |
-| `export_customers_csv(session, include_archived=False)` | CSV als Bytes: Semikolon, UTF-8 mit BOM, Spalten aus `EXPORT_COLUMNS`; `_safe_cell` setzt `'` vor Werte, die mit `= + - @` (oder Tab/CR) beginnen. |
+| `delete_customer(session, customer_id)` | Löscht endgültig – nur archivierte Kunden ohne Projekte. `_count_projects()` zählt sie über `projects.service.list_projects_for_customer(include_archived=True)`. |
+| `export_customers_csv(session, include_archived=False, sees_all=True)` | CSV als Bytes: Semikolon, UTF-8 mit BOM, Spalten aus `EXPORT_COLUMNS`; `_safe_cell` setzt `'` vor Werte, die mit `= + - @` (oder Tab/CR) beginnen. |
 
 Fachliche Fehler sind `CustomerError` mit `code`: `ungueltig`, `nicht_gefunden`,
-`nicht_archiviert`; in `tools.py` zusätzlich `offen` (noch nicht festgelegt, z. B. `name` ändern). Falsche Kundenart oder zu lange Texte weist schon pydantic beim Bau von
+`nicht_archiviert`, `hat_projekte`; in `tools.py` zusätzlich `offen` (noch nicht festgelegt, z. B. `name` ändern). Falsche Kundenart oder zu lange Texte weist schon pydantic beim Bau von
 `CustomerInput`/`CustomerUpdate` ab (`ValidationError`).
 
 ## Tabellen
@@ -185,8 +190,7 @@ und `list_customers(session)` mit `id` und `name`. Offen und noch nicht angeschl
 - **S-10** (Bestätigung von Entwürfen): wird nicht in F2 nachgebaut; nach Bestätigung wären
   `update_customer()` bzw. `archive_customer()` aufzurufen.
 - **S-11** (Entwurf v0.1): Eingaben in `tools.py` vorbereitet; `kunde_anlegen` offen (D9).
-- **F3:** Prüfung „Kunde hat Projekte“ beim Löschen, sobald F3 gemergt ist.
-- **DSGVO:** Die Löschregel „nur archivierte“ ist vorläufig; die offenen Fragen stehen im
+- **DSGVO:** Löschbar sind nur archivierte Kunden ohne Projekte; die offenen Fragen stehen im
   Steckbrief unter „Datenschutz“.
 
 ## Begriffe

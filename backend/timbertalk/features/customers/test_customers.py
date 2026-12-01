@@ -7,14 +7,18 @@
 import csv
 import io
 import re
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, text
 
 from timbertalk.db import IN_MEMORY_URL, make_engine
+from timbertalk.features.accounts import service as accounts
 from timbertalk.features.audit import service as audit
 from timbertalk.features.customers import demo, service, tools
 from timbertalk.features.customers.models import Customer, CustomerInput, CustomerUpdate
@@ -387,6 +391,15 @@ def loeschen(session: Session, customer_id: int) -> None:
     service.delete_customer(session, customer_id)
 
 
+def frueher_geloescht(session: Session, customer_id: int) -> None:
+    """Ein Kunde mit Projekten, gelöscht vor der Löschsperre (D3).
+
+    Über service.py geht das nicht mehr; deshalb wird die eigene Tabelle direkt geändert.
+    """
+    session.delete(service.require_customer(session, customer_id))
+    session.commit()
+
+
 def test_geloeschte_kundennummer_wird_nicht_neu_vergeben(session: Session) -> None:
     first = service.create_customer(session, privat())
     second = service.create_customer(session, firma())
@@ -400,7 +413,7 @@ def test_geloeschte_kundennummer_wird_nicht_neu_vergeben(session: Session) -> No
 def test_neuer_kunde_erbt_keine_projekte_eines_geloeschten(session: Session) -> None:
     owner = service.create_customer(session, privat())
     projects.create_project(session, customer_id=owner.id, name="Geheim")
-    loeschen(session, owner.id)
+    frueher_geloescht(session, owner.id)
 
     newcomer = service.create_customer(session, firma())
 
@@ -416,7 +429,7 @@ def test_kundennummer_liegt_ueber_projekten_auch_ohne_gedaechtnis_von_sqlite(
     # schützen allein die Kundennummern der Projekte.
     owner = service.create_customer(session, privat())
     projects.create_project(session, customer_id=owner.id, name="Carport")
-    loeschen(session, owner.id)
+    frueher_geloescht(session, owner.id)
     session.exec(text("DELETE FROM sqlite_sequence"))
     session.commit()
 
@@ -430,11 +443,120 @@ def test_kundennummer_beachtet_archivierte_projekte(session: Session) -> None:
     owner = service.create_customer(session, privat())
     project = projects.create_project(session, customer_id=owner.id, name="Altbau")
     projects.archive_project(session, project.id)
-    loeschen(session, owner.id)
+    frueher_geloescht(session, owner.id)
     session.exec(text("DELETE FROM sqlite_sequence"))
     session.commit()
 
     assert service.create_customer(session, firma()).id > owner.id
+
+
+def test_vergebene_nummer_fuehrt_zu_neuem_versuch(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Jemand anderes war schneller: Die erste berechnete Nummer ist beim Speichern schon vergeben.
+    first = service.create_customer(session, privat())
+    taken = first.id
+    session.expunge_all()  # wie in einer neuen Anfrage
+    numbers = iter([taken, taken + 1])
+    monkeypatch.setattr(service, "_next_customer_id", lambda session: next(numbers))
+
+    second = service.create_customer(session, firma())
+
+    assert second.id == taken + 1
+    assert len(service.list_customers(session)) == 2
+
+
+def test_dauerhafter_konflikt_wird_gemeldet(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Kein endloses Wiederholen: Nach CREATE_ATTEMPTS Versuchen kommt der Fehler heraus.
+    first = service.create_customer(session, privat())
+    taken = first.id
+    session.expunge_all()  # wie in einer neuen Anfrage
+    calls = []
+    monkeypatch.setattr(service, "_next_customer_id", lambda session: calls.append(1) or taken)
+
+    with pytest.raises(IntegrityError):
+        service.create_customer(session, firma())
+
+    assert len(calls) == service.CREATE_ATTEMPTS
+    assert len(service.list_customers(session)) == 1
+
+
+def test_gleichzeitig_angelegte_kunden_bekommen_verschiedene_nummern(tmp_path: Path) -> None:
+    # Echte Datei statt Arbeitsspeicher: Dort teilen sich alle Threads eine einzige Verbindung.
+    engine = make_engine(f"sqlite:///{tmp_path / 'kunden.db'}")
+    SQLModel.metadata.create_all(engine)
+    count = 8
+    barrier = threading.Barrier(count)
+    results: list[int | Exception] = []
+
+    def create() -> None:
+        barrier.wait()
+        try:
+            with Session(engine) as own_session:
+                results.append(service.create_customer(own_session, privat()).id)
+        except Exception as error:
+            results.append(error)
+
+    threads = [threading.Thread(target=create) for _ in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    engine.dispose()
+
+    assert len(set(results)) == count
+    assert all(isinstance(result, int) for result in results), results
+
+
+# --- Löschsperre für Kunden mit Projekten (Steckbrief D3) --------------------------------
+
+
+@pytest.mark.parametrize("project_archived", [False, True])
+def test_kunde_mit_projekt_laesst_sich_nicht_loeschen(
+    session: Session, project_archived: bool
+) -> None:
+    owner = service.create_customer(session, privat())
+    project = projects.create_project(session, customer_id=owner.id, name="Carport")
+    if project_archived:
+        projects.archive_project(session, project.id)
+    service.archive_customer(session, owner.id)
+
+    with pytest.raises(service.CustomerError) as error:
+        service.delete_customer(session, owner.id)
+
+    assert error.value.code == "hat_projekte"
+    assert "1 Projekt " in str(error.value)
+    assert service.get_customer(session, owner.id) is not None
+
+
+def test_meldung_nennt_die_zahl_der_projekte(session: Session) -> None:
+    owner = service.create_customer(session, privat())
+    for name in ("Carport", "Dachstuhl"):
+        projects.create_project(session, customer_id=owner.id, name=name)
+    service.archive_customer(session, owner.id)
+    with pytest.raises(service.CustomerError) as error:
+        service.delete_customer(session, owner.id)
+    assert "2 Projekte " in str(error.value)
+
+
+def test_projekte_anderer_kunden_sperren_das_loeschen_nicht(session: Session) -> None:
+    other = service.create_customer(session, firma())
+    projects.create_project(session, customer_id=other.id, name="Carport")
+    customer = service.create_customer(session, privat())
+    loeschen(session, customer.id)
+    assert service.get_customer(session, customer.id) is None
+
+
+def test_api_kunde_mit_projekt_loeschen_gibt_409(client: TestClient, session: Session) -> None:
+    owner = service.create_customer(session, privat())
+    projects.create_project(session, customer_id=owner.id, name="Carport")
+    service.archive_customer(session, owner.id)
+    response = client.delete(f"/api/customers/{owner.id}")
+    assert response.status_code == 409
+    assert "hat noch 1 Projekt" in response.json()["detail"]
+    assert client.get(f"/api/customers/{owner.id}").status_code == 200
 
 
 def test_unbekannten_kunden_loeschen(session: Session) -> None:
@@ -563,6 +685,108 @@ def test_api_alte_ungueltige_email_sperrt_bearbeiten_nicht(
     assert response.status_code == 200, response.text
     assert response.json()["phone"] == "1"
     assert response.json()["email"] == "kein-at"
+
+
+# --- Rechte (Steckbrief D11) ------------------------------------------------------------
+
+# Wer darf was? Voreinstellung aus accounts/permissions.py: (Rolle, pflegen, exportieren, löschen)
+ROLLEN = [
+    ("admin", True, True, True),
+    ("owner", True, True, True),
+    ("master", True, False, False),
+    ("office", True, True, False),
+    ("journeyman", False, False, False),
+    ("apprentice", False, False, False),
+]
+
+
+@pytest.mark.parametrize(("role", "manage", "export", "delete"), ROLLEN)
+def test_api_rechte_je_rolle(
+    client_as: Callable[[str], TestClient],
+    session: Session,
+    role: str,
+    manage: bool,
+    export: bool,
+    delete: bool,
+) -> None:
+    customer_id = service.create_customer(session, privat()).id
+    browser = client_as(role)
+    url = f"/api/customers/{customer_id}"
+    new = {"customer_type": "private", "last_name": "Neu"}
+
+    # Sehen darf jede angemeldete Person.
+    assert browser.get("/api/customers").status_code == 200
+    assert browser.get(url).status_code == 200
+
+    pflegen = 200 if manage else 403
+    assert browser.post("/api/customers", json=new).status_code == (201 if manage else 403)
+    assert browser.patch(url, json={"phone": "1"}).status_code == pflegen
+    assert browser.post(f"{url}/archive").status_code == pflegen
+    assert browser.post(f"{url}/restore").status_code == pflegen
+    assert browser.get("/api/customers/export.csv").status_code == (200 if export else 403)
+
+    service.archive_customer(session, customer_id)
+    assert browser.delete(url).status_code == (204 if delete else 403)
+
+    # Abgelehnt heißt auch wirklich: nichts geändert.
+    count = 1 + int(manage) - int(delete)
+    assert len(service.list_customers(session, include_archived=True)) == count
+
+
+@pytest.mark.parametrize(("role", "manage"), [(zeile[0], zeile[1]) for zeile in ROLLEN])
+def test_api_notiz_und_archivierte_nur_mit_pflegerecht(
+    client_as: Callable[[str], TestClient], session: Session, role: str, manage: bool
+) -> None:
+    active = service.create_customer(session, privat(note="zahlt schleppend")).id
+    archived = service.create_customer(session, firma(note="Altkunde")).id
+    service.archive_customer(session, archived)
+    browser = client_as(role)
+
+    single = browser.get(f"/api/customers/{active}").json()
+    assert single["note"] == ("zahlt schleppend" if manage else None)
+    assert single["phone"]  # Kontaktdaten sehen alle
+
+    listed = browser.get("/api/customers?include_archived=true").json()
+    assert {c["id"] for c in listed} == ({active, archived} if manage else {active})
+    assert all((c["note"] is not None) == manage for c in listed)
+
+    response = browser.get(f"/api/customers/{archived}")
+    assert response.status_code == (200 if manage else 404)
+    if not manage:
+        # Nicht von einer unbekannten Nummer zu unterscheiden.
+        unknown = browser.get("/api/customers/999").json()["detail"]
+        assert response.json()["detail"].replace(str(archived), "999") == unknown
+        found = browser.get("/api/customers?include_archived=true&q=schleppend").json()
+        assert found == []  # auch die Suche verrät die Notiz nicht
+
+
+def test_export_ohne_pflegerecht_ohne_notiz_und_archivierte(
+    client_as: Callable[[str], TestClient],
+    client: TestClient,
+    session: Session,
+) -> None:
+    # Die Häkchen sind frei einstellbar: Exportieren geht auch ohne Pflegen.
+    service.create_customer(session, privat(note="zahlt schleppend"))
+    archived = service.create_customer(session, firma(note="Altkunde")).id
+    service.archive_customer(session, archived)
+    geselle = client_as("journeyman")
+    account_id = geselle.get("/api/accounts/me").json()["id"]
+    admin = accounts.get_account(session, client.get("/api/accounts/me").json()["id"])
+    accounts.set_account_permission(session, account_id, "customers.export", True, admin)
+
+    response = geselle.get("/api/customers/export.csv?include_archived=true")
+
+    assert response.status_code == 200
+    rows = read_csv(response.content)
+    assert len(rows) == 2  # Überschrift und der aktive Kunde
+    assert rows[0] == list(service.EXPORT_COLUMNS)
+    assert rows[1][rows[0].index("Notiz")] == ""
+
+
+def test_api_ohne_recht_nennt_das_fehlende_recht(client_as: Callable[[str], TestClient]) -> None:
+    response = client_as("apprentice").delete("/api/customers/1")
+    assert response.status_code == 403
+    assert "Kunden endgültig löschen" in response.json()["detail"]
 
 
 def test_api_nur_mit_anmeldung(anonymous_client: TestClient) -> None:
@@ -1028,6 +1252,13 @@ def test_reiter_meldung_steht_ausserhalb_des_labels() -> None:
     assert 'input.setAttribute("aria-describedby", note.id);' in code
 
 
+def test_reiter_zeigt_nur_erlaubte_aktionen() -> None:
+    # Was das Backend ablehnt, bietet der Reiter gar nicht erst an (Steckbrief D11).
+    code = reiter_code()
+    for permission in ("customers.manage", "customers.export", "customers.delete"):
+        assert f'can("{permission}")' in code
+
+
 def test_reiter_prueft_email_wie_das_backend() -> None:
     # Reiter und Backend benutzen dasselbe Muster, sonst lehnt eins ab, was das andere annimmt.
     pattern = re.search(r"const EMAIL_PATTERN = /(.+)/;", reiter_code())
@@ -1035,8 +1266,11 @@ def test_reiter_prueft_email_wie_das_backend() -> None:
     assert pattern.group(1) == service.EMAIL_PATTERN.pattern
 
 
-def test_reiter_nutzt_noch_keine_eigenen_css_klassen() -> None:
-    # Eigene Klassen customers-* kommen erst mit der Freigabe für style.css (Lösung A).
+def test_reiter_eigene_css_klassen_stehen_in_style_css() -> None:
+    # Eigene Klassen beginnen mit customers- und stehen in style.css (Steckbrief D13).
     code = reiter_code()
-    assert 'class="customers-' not in code
-    assert 'className = "customers-' not in code
+    css = (FRONTEND_DIR / "style.css").read_text(encoding="utf-8")
+    own = set(re.findall(r'className = "(customers-[a-z-]+)"', code))
+    assert own == {"customers-dialog", "customers-type"}
+    assert all(f".{name} {{" in css for name in own)
+    assert code.count('dialog.className = "customers-dialog";') == 2
