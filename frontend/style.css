@@ -3214,3 +3214,347 @@ textarea {
     padding-block: 0.3rem;
   }
 }
+
+/* --- Projekte (features/projects/, F3) --- */
+
+/* Formulare, Knöpfe und Meldungen nutzen die gemeinsamen Klassen form-… und button…. */
+.projects-root [hidden] {
+  display: none;
+}
+
+.projects-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.projects-header h1 {
+  margin: 0;
+}
+
+.projects-form {
+  margin-bottom: 1.5rem;
+}
+
+.projects-message {
+  margin: 0 0 1rem;
+}
+
+/* Ein Fehler bleibt beim Scrollen sichtbar, auch wenn der Knopf weit unten in der Liste war
+   (apple-design: feedback.md › Best practices). */
+.projects-message[data-kind="error"] {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+}
+
+/* Hinweis für Konten, die nur ansehen dürfen. */
+.projects-readonly {
+  margin: 0 0 1rem;
+}
+
+/* Die Notiz ist für mehrere Zeilen da und soll auch leer so aussehen. */
+.projects-form textarea {
+  min-height: 5.5rem;
+}
+
+.projects-form textarea:disabled {
+  color: var(--muted);
+}
+
+/* Safari übergeht die Mindesthöhe einer Auswahl; erst so wird sie 44 px hoch. */
+.projects-root select {
+  -webkit-appearance: menulist-button;
+  appearance: menulist-button;
+  height: 2.75rem;
+}
+
+/* Rückmeldung für Zeiger und Druck (apple-design: buttons.md › Best practices). */
+.projects-root .button:hover:enabled {
+  filter: brightness(0.93);
+}
+
+.projects-root .button:active:enabled {
+  filter: brightness(0.85);
+}
+
+.projects-root .button-quiet:active,
+.projects-tab:active {
+  background: var(--line);
+}
+
+.projects-root :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Der Platzhalter des Browsers wäre zu blass (unter 4,5:1). */
+.projects-root ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.projects-toolbar {
+  margin-bottom: 1rem;
+  padding: 0.25rem 1rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.projects-view-bar .form-check {
+  margin-top: 0;
+}
+
+.projects-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+/* Gewählt: fett, hinterlegt und unterstrichen – nicht nur an der Farbe erkennbar. */
+.projects-tab {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.85rem;
+  font: inherit;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.projects-tab:hover {
+  color: var(--text);
+  background: var(--card);
+}
+
+.projects-tab[aria-selected="true"] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--card);
+  border-color: var(--line);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.projects-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.95rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.projects-item:last-child {
+  border-bottom: 0;
+}
+
+.projects-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.projects-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  min-width: 0;
+}
+
+.projects-name {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.projects-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.92rem;
+}
+
+.projects-fact {
+  display: inline-flex;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.projects-fact dt {
+  color: var(--muted);
+}
+
+.projects-fact dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.projects-number {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.projects-meta {
+  display: block;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.projects-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--muted);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+
+.projects-status-select {
+  min-height: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+.projects-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.projects-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.projects-group-card {
+  padding: 1rem 1.15rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-group-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.projects-group-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.projects-group-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Rückfrage „Änderungen verwerfen?“ (apple-design: modality.md, alerts.md). */
+.projects-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.projects-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.projects-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.projects-dialog p {
+  margin: 0;
+}
+
+.projects-dialog .form-actions {
+  justify-content: flex-end;
+}
+
+/* Auf schmalen Bildschirmen untereinander: Verwerfen oben, „Weiter bearbeiten“ unten
+   (apple-design: action-sheets.md › Best practices). */
+@media (max-width: 30rem) {
+  .projects-dialog .form-actions {
+    flex-direction: column-reverse;
+  }
+}
+
+/* Verwerfen löscht Eingaben, die niemand mehr zurückholen kann: Rot (zur Schrift hell 5,9:1,
+   dunkel 6,3:1). */
+.projects-discard {
+  --projects-danger: #b4382f;
+  background: var(--projects-danger);
+  border-color: var(--projects-danger);
+}
+
+/* Dunkel: wie überall doppelt – für „Automatisch“ (Gerät dunkel, keine feste Wahl „Hell“) und für
+   die Wahl „Dunkel“ in Einstellungen → Erscheinungsbild. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .projects-discard {
+    --projects-danger: #f08a80;
+  }
+}
+
+:root[data-theme="dark"] .projects-discard {
+  --projects-danger: #f08a80;
+}
+
+/* Ab 40rem steht oben die feste Leiste (3,5rem, z-index 50): Die klebende Fehlermeldung rückt
+   darunter, sonst verdeckt die Leiste sie. */
+@media (min-width: 40.01rem) {
+  .projects-message[data-kind="error"] {
+    top: 4rem; /* 3.5rem Leiste + 0.5rem Abstand */
+  }
+}

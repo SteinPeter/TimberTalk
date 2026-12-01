@@ -134,7 +134,8 @@ Der Chef klickt in der Zeile von Max beim Montag auf „+“:
 ## Oberfläche
 
 - **Datum ohne Zeitzonen-Ärger:** `planning.js` rechnet nur mit Text `JJJJ-MM-TT` und erzeugt
-  Datumsobjekte immer mittags (`parseDate()`), damit die Sommerzeit keinen Tag verschiebt.
+  Datumsobjekte immer mittags (`parseDate()`), damit die Sommerzeit keinen Tag verschiebt. Abstände
+  werden auf ganze Tage gerundet (`weekNumber()`), weil in der Sommerzeit eine Stunde fehlt.
 - **Ansicht:** Die Auswahl oben wechselt zwischen „Plantafel – alle“ und einer Person. Sie wird im
   Browser gemerkt (`timbertalk.planning.view`). Wer planen darf, beginnt mit der Plantafel, alle
   anderen mit dem eigenen Kalender. Ein Klick auf einen Namen in der Plantafel öffnet dessen Kalender.

@@ -80,10 +80,12 @@ function mondayOf(text) {
 
 // Kalenderwoche nach ISO 8601: Die Woche gehört zu dem Jahr, in dem ihr Donnerstag liegt, und
 // KW 1 ist die Woche mit dem ersten Donnerstag im Januar.
+// Math.round auf ganze Tage: In der Sommerzeit fehlt eine Stunde, sonst wäre die KW um 1 zu klein.
 function weekNumber(monday) {
   const thursday = parseDate(addDays(monday, 3));
   const januaryFirst = new Date(thursday.getFullYear(), 0, 1, 12);
-  return 1 + Math.floor((thursday - januaryFirst) / 86400000 / 7);
+  const days = Math.round((thursday - januaryFirst) / 86400000);
+  return 1 + Math.floor(days / 7);
 }
 
 // Erster und letzter Tag des Monats, in dem `text` liegt.
