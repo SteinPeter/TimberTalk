@@ -16,7 +16,8 @@ Abnahme) violett, Urlaub grau, krank rot, Berufsschule ocker –, eine Legende �
 sie. Feiertage stehen mit Namen im Tageskopf und sind farbig hinterlegt (F15). Mit einem Klick auf „+“ in einer Zelle oder auf „Termin eintragen“ legt er einen Termin an –
 z. B. „Carport Berger“ von Montag bis Mittwoch für Max und Tom, mit Ort und Uhrzeit. Ist jemand
 schon verplant oder im Urlaub, sagt TimberTalk es nach dem Speichern. Ein Geselle sieht auf dem
-Handy seine eigene Woche als Raster mit einem Kästchen je Tag (schmal untereinander); ein Klick auf
+Handy seine eigene Woche als Raster mit einem Kästchen je Tag (2 bis 3 nebeneinander, seitlich
+zu wischen); ein Klick auf
 einen Termin klappt auf, wo er wann ist und mit wem.
 Neben der Woche gibt es oben „Tag“ und „Monat“: Der Tag zeigt jeden Termin gleich mit Zeit, Ort und
 wer dabei ist; der Monat zeigt ein Monatsblatt Mo–So mit den Terminen je Tag, und ein Klick auf
@@ -99,7 +100,8 @@ Im Meeting wird genau das vorgeführt:
     (etwa ein Fünftel eines Tages) reicht für den nächsten. In der Tagesansicht geht es so von Tag
     zu Tag. Weiter hinten oder vorne lädt der Kalender von selbst nach. Im Monat scrollt er von November nach unten bis April
     und nach oben bis ins Vorjahr; oben steht immer der Monat, der gerade zu sehen ist. Die
-    Knöpfe „Vormonat“, „Heute“, „Folgemonat“ funktionieren weiter.
+    Knöpfe „Vormonat“, „Heute“, „Folgemonat“ funktionieren weiter – auch zweimal schnell
+    hintereinander. Mit der Tastatur (Tab) erreicht man nur die Knöpfe der Tage, die zu sehen sind.
 17. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## Rechte (Voreinstellung, in „Rollen und Rechte“ änderbar)

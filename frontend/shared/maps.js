@@ -14,7 +14,10 @@ export function routeUrl(address) {
 
 // Ein Link mit kleiner Stecknadel vor der Adresse. Öffnet in einem neuen Fenster.
 // text: was sichtbar dasteht (Voreinstellung: die Adresse selbst).
+// Der Vorlesename beginnt mit genau dem sichtbaren Text – so findet auch die Sprachsteuerung
+// („Klicke Route in Google Maps“) den Link; danach kommt, was man sonst nicht sieht.
 export function addressLink(address, text = address) {
+  const extra = text === address ? "Route in Google Maps" : `nach ${address}`;
   return el(
     "a",
     {
@@ -22,7 +25,7 @@ export function addressLink(address, text = address) {
       target: "_blank",
       rel: "noopener noreferrer",
       class: "address-link",
-      "aria-label": `Route nach ${address} in Google Maps (öffnet ein neues Fenster)`,
+      "aria-label": `${text} – ${extra} (öffnet ein neues Fenster)`,
       title: "Route in Google Maps",
     },
     pinIcon(),

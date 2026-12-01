@@ -1761,10 +1761,13 @@ details.planning-chip[open] .planning-chip-title {
    und --planning-days (wie viele Tage geladen sind). Eingerastet wird in planning.js (settle()),
    nicht mit CSS scroll-snap – das bräuchte eine halbe Spalte Auslenkung. Ohne sichtbaren
    Scrollbalken; zum Blättern gibt es auch die Knöpfe. overscroll-behavior verhindert, dass der
-   Browser beim Wischen am Rand „Zurück“ auslöst. */
+   Browser beim Wischen am Rand „Zurück“ auslöst. overflow-anchor: none, weil planning.js die
+   Scrollposition selbst nachrückt, wenn vorne Tage dazukommen – der Browser soll das nicht
+   zusätzlich tun. */
 .planning-strip {
   overflow-x: auto;
   overflow-y: hidden;
+  overflow-anchor: none;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }

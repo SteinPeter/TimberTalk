@@ -2,7 +2,7 @@
 //
 // Zwei Ansichten (Auswahl „Plantafel – alle“ oder eine Person), beide als Raster:
 // - Plantafel: eine Zeile je Person, eine Spalte je Tag. Für die Planung im Büro.
-// - Persönlicher Kalender: die Tage einer Person, ein Kästchen je Tag. Auf dem Handy untereinander.
+// - Persönlicher Kalender: die Tage einer Person, ein Kästchen je Tag, nebeneinander im Streifen.
 // Dazu der Zeitraum (Knöpfe „Tag | Woche | Monat“, gemerkt im Browser):
 // - Tag: nur ein Tag; jeder Termin zeigt gleich Zeit, Ort und wer dabei ist.
 // - Woche: Montag bis Sonntag, die Kalenderwoche (KW) groß oben.
@@ -227,7 +227,7 @@ export async function render(panel) {
       shownKinds.add(kind);
     }
     fillLegend();
-    show();
+    show({ keepScroll: true });
     const focus = kind === null ? legend.querySelector(".planning-filter") : legend.querySelectorAll(".planning-filter")[kinds.findIndex((k) => k.kind === kind)];
     focus?.focus();
   }
@@ -301,32 +301,55 @@ export async function render(panel) {
 
   // Lädt, was zu sehen ist, und zeigt es. Tag und Woche: zwei Wochen vor dem ersten sichtbaren
   // Tag bis vier Wochen danach; weitere lädt das Scrollen nach (extendStrip()). Monat: den Monat
-  // und je einen davor und danach; weitere lädt das Scrollen nach (loadMonth()).
+  // und je einen davor und danach; weitere lädt das Scrollen nach (loadMonthData()).
+  // Klickt man schneller, als die Antworten kommen (z. B. Person wählen und gleich zurück), gilt
+  // nur das zuletzt Angefragte: Jede Antwort wird verworfen, wenn inzwischen neu geladen wurde
+  // (generation) – sonst könnte eine langsame alte Antwort die neue Ansicht überschreiben.
   async function load() {
     generation += 1;
+    const started = generation;
     fillHeading();
     try {
       if (range === "month") {
-        months = [addMonths(anchor, -1), firstOfMonth(anchor), addMonths(anchor, 1)];
+        const wanted = [addMonths(anchor, -1), firstOfMonth(anchor), addMonths(anchor, 1)];
+        const found = await Promise.all(wanted.map(fetchMonth));
+        if (started !== generation) {
+          return;
+        }
+        months = wanted;
         monthData.clear();
-        await Promise.all(months.map(loadMonth));
+        wanted.forEach((month, index) => addMonthData(month, found[index]));
       } else {
-        stripStart = addDays(anchor, -STRIP_STEP);
-        stripEnd = addDays(anchor, 2 * STRIP_STEP - 1);
-        ({ entries, holidays } = await fetchRange(stripStart, stripEnd));
+        const start = addDays(anchor, -STRIP_STEP);
+        const end = addDays(anchor, 2 * STRIP_STEP - 1);
+        const found = await fetchRange(start, end);
+        if (started !== generation) {
+          return;
+        }
+        stripStart = start;
+        stripEnd = end;
+        ({ entries, holidays } = found);
       }
     } catch (error) {
+      if (started !== generation) {
+        return;
+      }
       entries = [];
       message.show(error.message, true);
     }
     show();
   }
 
-  // Einen Monat laden und mit den anderen geladenen zusammenführen (entries, holidays), damit
-  // entriesOn() für alle Monate gilt. Ein Termin über die Monatsgrenze steht nur einmal darin.
-  async function loadMonth(month) {
+  // Termine und Feiertage eines Monats (ganze Wochen, wie das Monatsblatt sie zeigt).
+  function fetchMonth(month) {
     const { start, end } = monthPeriod(month);
-    monthData.set(month, await fetchRange(start, end));
+    return fetchRange(start, end);
+  }
+
+  // Einen geladenen Monat mit den anderen zusammenführen (entries, holidays), damit entriesOn()
+  // für alle Monate gilt. Ein Termin über die Monatsgrenze steht nur einmal darin.
+  function addMonthData(month, data) {
+    monthData.set(month, data);
     const byId = new Map();
     holidays = new Map();
     for (const data of monthData.values()) {
@@ -465,9 +488,11 @@ export async function render(panel) {
 
   // --- Anzeigen ---
 
-  function show() {
+  // keepScroll: Der Monat bleibt, wo man hingescrollt hat (Filter an/aus). Sonst – nach load() –
+  // steht der Monat von anchor oben.
+  function show({ keepScroll = false } = {}) {
     if (range === "month") {
-      showMonths();
+      showMonths(keepScroll);
       return;
     }
     showStrip();
@@ -480,15 +505,20 @@ export async function render(panel) {
   // viele Tage, wie nebeneinander passen (PC 7, Handy 2), am Tag einer. Der Streifen rastet
   // immer an einer Tagesgrenze ein, und zwar schon bei wenig Auslenkung: Wer eine Spalte um
   // SNAP_SHARE weiterzieht, landet auf der nächsten (settle()). So kann auch ein Mittwoch vorne
-  // stehen. Kommt man dem Ende nahe, lädt extendStrip() zwei Wochen nach und baut neu – ohne dass
-  // sich etwas verschiebt. Die Namen der Personen bleiben links stehen.
+  // stehen. Kommt man dem Ende nahe, lädt extendStrip() zwei Wochen nach und hängt nur die neuen
+  // Spalten an (strip.add()) – der Streifen bleibt, wo er gerade ist, auch mitten im Wischen.
+  // Die Namen der Personen bleiben links stehen.
+  // Tastatur: Nur die Tage, die man gerade sieht, sind erreichbar; die anderen sind inert
+  // (markVisible()). Sonst müsste man sich mit Tab durch Hunderte unsichtbare Knöpfe arbeiten.
+  // Weiter kommt man mit „Folgetag“/„Nächste Woche“.
   let stripWatch = null; // beobachtet die Breite, um bei Größenänderung neu aufzuteilen
+  let strip = null; // der gezeigte Streifen: { node, add } – damit extendStrip() Tage anhängen kann
 
   function showStrip() {
     if (stripStart === null) {
       return;
     }
-    const days = daysOf({ start: stripStart, end: stripEnd });
+    let days = daysOf({ start: stripStart, end: stripEnd });
     const board = view === BOARD;
     const node = el("div", { class: `planning-strip${range === "week" && board ? " planning-board-wrap" : ""}` });
     const person = people.find((p) => p.id === Number(view));
@@ -534,6 +564,45 @@ export async function render(panel) {
       }
     }
 
+    // Nur die sichtbaren Tage für Tastatur und Vorlesen freigeben, die übrigen inert. Läuft bei
+    // jedem Scrollen (einmal je Bild), ändert aber nur etwas, wenn andere Tage zu sehen sind.
+    let visibleKey = "";
+    function markVisible() {
+      const first = days[Math.max(0, Math.floor(node.scrollLeft / column + 0.02))];
+      const last = days[Math.min(days.length - 1, Math.ceil((node.scrollLeft + room) / column - 0.02) - 1)];
+      if (`${first}|${last}` === visibleKey) {
+        return;
+      }
+      visibleKey = `${first}|${last}`;
+      for (const item of node.querySelectorAll("[data-day]")) {
+        item.inert = item.dataset.day < first || item.dataset.day > last;
+      }
+    }
+
+    // Nachgeladene Tage vorne (-1) oder hinten (1) als Spalten einfügen, ohne neu zu bauen.
+    // Vorne rückt die Scrollposition um die neue Breite nach, damit nichts springt.
+    function add(direction, newDays) {
+      const before = node.scrollWidth;
+      const table = node.querySelector(".planning-board");
+      const grid = node.querySelector(".planning-week-grid");
+      if (table) {
+        addBoardColumns(table, direction, newDays);
+      } else if (grid) {
+        const sections = newDays.map((day) => personalDay(Number(view), day));
+        direction < 0 ? grid.prepend(...sections) : grid.append(...sections);
+      }
+      days = direction < 0 ? [...newDays, ...days] : [...days, ...newDays];
+      node.style.setProperty("--planning-days", String(days.length));
+      if (direction < 0) {
+        rest += newDays.length;
+        node.scrollLeft += node.scrollWidth - before;
+      }
+      visibleKey = "";
+      markVisible();
+    }
+    strip = { node, add };
+    markVisible();
+
     // Eingerastet: Dieser Tag steht jetzt vorne. Nahe am Ende wird nachgeladen.
     function arrived() {
       if (anchor !== days[rest]) {
@@ -547,16 +616,22 @@ export async function render(panel) {
       }
     }
 
+    let frame = 0;
     node.addEventListener("scroll", () => {
       clearTimeout(timer);
       timer = setTimeout(settle, 100);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(markVisible);
     });
     node.addEventListener("touchstart", () => (touching = true), { passive: true });
-    node.addEventListener("touchend", () => {
+    // Finger weg – oder die Berührung abgebrochen (Systemgeste, Anruf): danach einrasten.
+    const released = () => {
       touching = false;
       clearTimeout(timer);
       timer = setTimeout(settle, 100);
-    });
+    };
+    node.addEventListener("touchend", released);
+    node.addEventListener("touchcancel", released);
 
     // Ändert sich die Breite (Fenster, Leiste ein-/ausgeklappt), neu aufteilen.
     stripWatch?.disconnect();
@@ -571,9 +646,8 @@ export async function render(panel) {
     stripWatch.observe(node);
   }
 
-  // Zwei Wochen vorne (-1) oder hinten (1) nachladen und den Streifen neu bauen. Vorne
-  // hinzugekommene Tage verschieben nichts: showStrip() stellt den vordersten Tag (anchor) wieder
-  // an den Anfang.
+  // Zwei Wochen vorne (-1) oder hinten (1) nachladen und als Spalten an den Streifen hängen
+  // (strip.add()). Nur wenn der Streifen inzwischen ersetzt wurde, wird er neu gebaut.
   let extending = false;
   async function extendStrip(direction) {
     if (extending) {
@@ -597,11 +671,16 @@ export async function render(panel) {
       } else {
         stripEnd = end;
       }
-      if (range !== "month") {
+      const newDays = daysOf({ start, end });
+      if (strip?.node.isConnected) {
+        strip.add(direction, newDays);
+      } else if (range !== "month") {
         showStrip();
       }
     } catch (error) {
-      message.show(error.message, true);
+      if (started === generation) {
+        message.show(error.message, true);
+      }
     } finally {
       extending = false;
     }
@@ -722,7 +801,7 @@ export async function render(panel) {
     const classes = [day === today ? "planning-today" : "", holidays.has(day) ? "planning-holiday" : ""];
     const td = el(
       "td",
-      { class: classes.filter(Boolean).join(" ") },
+      { class: classes.filter(Boolean).join(" "), "data-day": day },
       ...entriesOn(day, key).map((entry) =>
         chip(entry, {
           drag: mayDispatch ? { key, day } : null,
@@ -778,26 +857,13 @@ export async function render(panel) {
       "tr",
       {},
       el("th", { scope: "col", class: "planning-person planning-corner" }, "Wer"),
-      ...days.map((day) =>
-        el(
-          "th",
-          {
-            scope: "col",
-            class: [day === today ? "planning-today" : "", holidays.has(day) ? "planning-holiday" : ""].filter(Boolean).join(" "),
-            "aria-current": day === today ? "date" : "false",
-            // Name des Tages, wenn die Tafel untereinander steht (shared/tables.js).
-            "data-label": holidays.has(day) ? `${dayName(day)} ${shortDate(day)} · ${holidays.get(day)}` : `${dayName(day)} ${shortDate(day)}`,
-          },
-          `${dayName(day)} ${shortDate(day)}`,
-          ...(dayName(day) === "Mo" ? [el("small", { class: "planning-week-start" }, `KW ${weekNumber(day)}`)] : []),
-          ...(holidays.has(day) ? [el("small", { class: "planning-holiday-name" }, holidays.get(day))] : []),
-        ),
-      ),
+      ...days.map(headCell),
     );
+    // data-key und data-name: damit addBoardColumns() weiß, wessen Zeile es ist.
     const rows = people.map((person) =>
       el(
         "tr",
-        {},
+        { "data-key": rowKey("p", person.id), "data-name": person.display_name },
         el(
           "th",
           { scope: "row", class: "planning-person" },
@@ -812,7 +878,7 @@ export async function render(panel) {
         ...resources.map((resource) =>
           el(
             "tr",
-            {},
+            { "data-key": rowKey("r", resource.id), "data-name": resource.name },
             el(
               "th",
               { scope: "row", class: "planning-person" },
@@ -827,6 +893,37 @@ export async function render(panel) {
     return el("table", { class: "planning-board", "data-scroll": "x" }, el("thead", {}, head), el("tbody", {}, ...rows));
   }
 
+  // Der Kopf einer Tagesspalte: Wochentag und Datum, am Montag die KW, am Feiertag sein Name.
+  function headCell(day) {
+    return el(
+      "th",
+      {
+        scope: "col",
+        class: [day === today ? "planning-today" : "", holidays.has(day) ? "planning-holiday" : ""].filter(Boolean).join(" "),
+        "aria-current": day === today ? "date" : "false",
+        "data-day": day,
+      },
+      `${dayName(day)} ${shortDate(day)}`,
+      ...(dayName(day) === "Mo" ? [el("small", { class: "planning-week-start" }, `KW ${weekNumber(day)}`)] : []),
+      ...(holidays.has(day) ? [el("small", { class: "planning-holiday-name" }, holidays.get(day))] : []),
+    );
+  }
+
+  // Nachgeladene Tage als Spalten in die Plantafel: vorne (-1) gleich hinter die Namen, hinten (1)
+  // ans Ende jeder Zeile. Die Zwischenzeile „Fahrzeuge und Maschinen“ wird nur breiter.
+  function addBoardColumns(table, direction, newDays) {
+    for (const row of table.rows) {
+      if (row.classList.contains("planning-group")) {
+        row.cells[0].colSpan += newDays.length;
+        continue;
+      }
+      const cells = row.dataset.key
+        ? newDays.map((day) => cell(row.dataset.key, row.dataset.name, day))
+        : newDays.map(headCell);
+      direction < 0 ? row.cells[0].after(...cells) : row.append(...cells);
+    }
+  }
+
   // Überschrift über dem Kalender einer Person: „Meine Woche“, „Tag von Max Berger“ …
   function personalHeading(person) {
     const own = { day: "Mein Tag", week: "Meine Woche", month: "Mein Monat" };
@@ -834,35 +931,36 @@ export async function render(panel) {
     return el("h2", {}, person.id === me.id ? own[range] : `${other[range]} von ${person.display_name}`);
   }
 
-  // Woche oder Tag einer Person als Raster: ein Kästchen je Tag (auf schmalen Bildschirmen
-  // untereinander). Am einzelnen Tag stehen die Einzelheiten jedes Termins gleich dabei.
-  // Die Überschrift („Meine Woche“) setzt showStrip() darüber, damit sie nicht mitscrollt.
+  // Woche oder Tag einer Person als Raster: ein Kästchen je Tag, nebeneinander im Streifen (am PC
+  // bis zu 7, auf dem Handy 2 bis 3). Am einzelnen Tag stehen die Einzelheiten jedes Termins gleich
+  // dabei. Die Überschrift („Meine Woche“) setzt showStrip() darüber, damit sie nicht mitscrollt.
   function personalList(personId, days) {
     const list = el("div", { class: "planning-list" });
-    const grid = el("div", { class: "planning-week-grid" });
-    days.forEach((day) => {
-      const dayEntries = entriesOn(day, rowKey("p", personId));
-      grid.append(
-        el(
-          "section",
-          {
-            class: `planning-day${day === today ? " planning-today" : ""}${holidays.has(day) ? " planning-holiday" : ""}`,
-            "aria-label": longDate(day),
-            "aria-current": day === today ? "date" : "false",
-          },
-          el("h3", {}, day === today ? `Heute · ${shortDate(day)}` : `${dayName(day)} ${shortDate(day)}`),
-          ...(holidays.has(day) ? [el("p", { class: "planning-holiday-name" }, `Feiertag: ${holidays.get(day)}`)] : []),
-          ...(dayEntries.length
-            ? dayEntries.map((entry) => chip(entry, { withPeople: entry.people.length > 1, exceptId: personId, full: range === "day" }))
-            : // „frei“ nur, wenn wirklich nichts ansteht – nicht, wenn der Filter Termine ausblendet.
-              holidays.has(day) || entriesOn(day, rowKey("p", personId), { all: true }).length
-              ? []
-              : [el("p", { class: "planning-free" }, "frei")]),
-        ),
-      );
-    });
+    const grid = el("div", { class: "planning-week-grid" }, ...days.map((day) => personalDay(personId, day)));
     list.append(grid);
     return list;
+  }
+
+  // Ein Tag im persönlichen Kalender: Überschrift, Feiertag, Termine oder „frei“.
+  function personalDay(personId, day) {
+    const dayEntries = entriesOn(day, rowKey("p", personId));
+    return el(
+      "section",
+      {
+        class: `planning-day${day === today ? " planning-today" : ""}${holidays.has(day) ? " planning-holiday" : ""}`,
+        "aria-label": longDate(day),
+        "aria-current": day === today ? "date" : "false",
+        "data-day": day,
+      },
+      el("h3", {}, day === today ? `Heute · ${shortDate(day)}` : `${dayName(day)} ${shortDate(day)}`),
+      ...(holidays.has(day) ? [el("p", { class: "planning-holiday-name" }, `Feiertag: ${holidays.get(day)}`)] : []),
+      ...(dayEntries.length
+        ? dayEntries.map((entry) => chip(entry, { withPeople: entry.people.length > 1, exceptId: personId, full: range === "day" }))
+        : // „frei“ nur, wenn wirklich nichts ansteht – nicht, wenn der Filter Termine ausblendet.
+          holidays.has(day) || entriesOn(day, rowKey("p", personId), { all: true }).length
+          ? []
+          : [el("p", { class: "planning-free" }, "frei")]),
+    );
   }
 
   // --- Monat: nach unten scrollen ---
@@ -871,11 +969,12 @@ export async function render(panel) {
   // fest die Wochentage. Kommt man beim Scrollen nahe ans Ende, hängt loadMoreMonths() den
   // nächsten Monat an, nahe am Anfang setzt es den vorigen davor (und rückt die Scrollposition um
   // dessen Höhe nach, damit nichts springt). Die Überschrift oben zeigt den Monat, der gerade oben
-  // im Bereich steht. Filter und Ansicht bauen die Monate neu, die Scrollposition bleibt.
+  // im Bereich steht. Der Filter baut die Monate neu, die Scrollposition bleibt; nach dem Blättern
+  // („Folgemonat“) steht der Monat von anchor oben.
   let monthScroller = null;
 
-  function showMonths() {
-    const keep = monthScroller?.isConnected && monthScroller.dataset.view === view ? monthScroller.scrollTop : null;
+  function showMonths(keepScroll) {
+    const keep = keepScroll && monthScroller?.isConnected ? monthScroller.scrollTop : null;
     const personId = view === BOARD ? null : Number(view);
     const person = people.find((p) => p.id === personId);
     monthScroller = el(
@@ -891,11 +990,18 @@ export async function render(panel) {
       const current = monthScroller.querySelector(`[data-month="${firstOfMonth(anchor)}"]`);
       monthScroller.scrollTop = current ? current.offsetTop - monthScroller.firstChild.offsetHeight : 0;
     }
+    const scroller = monthScroller;
+    const shownFor = generation;
     let busy = false;
     let frame = 0;
-    monthScroller.addEventListener("scroll", () => {
+    scroller.addEventListener("scroll", () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(async () => {
+        // Wird schon etwas anderes geladen (z. B. nach „Folgemonat“), zählt dieser Bereich nicht
+        // mehr – sonst setzte er anchor auf seinen alten Monat zurück.
+        if (shownFor !== generation || scroller !== monthScroller) {
+          return;
+        }
         followMonth();
         if (busy) {
           return;
@@ -904,7 +1010,9 @@ export async function render(panel) {
         try {
           await loadMoreMonths();
         } catch (error) {
-          message.show(error.message, true);
+          if (shownFor === generation) {
+            message.show(error.message, true);
+          }
         }
         busy = false;
       });
@@ -929,21 +1037,26 @@ export async function render(panel) {
 
   async function loadMoreMonths() {
     const scroller = monthScroller;
+    const started = generation;
+    // Inzwischen neu geladen oder neu aufgebaut? Dann gehört die Antwort zu einer alten Ansicht.
+    const stale = () => started !== generation || scroller !== monthScroller;
     const reach = scroller.clientHeight;
     if (scroller.scrollTop + scroller.clientHeight > scroller.scrollHeight - reach) {
       const next = addMonths(months.at(-1), 1);
-      await loadMonth(next);
-      if (scroller !== monthScroller) {
-        return; // inzwischen neu aufgebaut
+      const found = await fetchMonth(next);
+      if (stale()) {
+        return;
       }
+      addMonthData(next, found);
       months.push(next);
       scroller.append(monthSection(next));
     } else if (scroller.scrollTop < reach) {
       const before = addMonths(months[0], -1);
-      await loadMonth(before);
-      if (scroller !== monthScroller) {
+      const found = await fetchMonth(before);
+      if (stale()) {
         return;
       }
+      addMonthData(before, found);
       months.unshift(before);
       const height = scroller.scrollHeight;
       scroller.firstChild.after(monthSection(before));

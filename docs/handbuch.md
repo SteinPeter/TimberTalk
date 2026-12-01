@@ -5,7 +5,7 @@ Projekt versteht, wie das Programm aufgebaut ist und was jede Datei tut. Es wäc
 Feature mit und beschreibt immer den **aktuellen** Stand des Arbeitszweigs – nicht Pläne und nicht
 den alten Code aus Block 1.
 
-> **Stand:** Feature F10 „Benutzerkonten und Rechte“ (Anmeldung im Grundgerüst) · zuletzt aktualisiert am 2026-11-29
+> **Stand:** Feature F10 „Benutzerkonten und Rechte“ (Anmeldung im Grundgerüst) · zuletzt aktualisiert am 2026-12-01
 
 Wer nur wissen will, *was* ein Feature können soll, liest den Steckbrief in `docs/features/`.
 Wer wissen will, *wie* der Code das umsetzt, liest hier – und für jedes fachliche Feature dessen
@@ -130,7 +130,7 @@ in `.gitignore`.
 | `shared/session.js` | Das angemeldete Konto: `loadAccount()`, `currentAccount()`, `can(recht)` – auch `can([recht1, recht2])`: eines genügt –, `logout()` (F10). |
 | `shared/login.js` | Anmeldeseite, „eigenes Passwort festlegen“ und das Formular `passwordForm()` (F10). |
 | `shared/dom.js` | Helfer für Formulare und Tabellen: `el()`, `field()`, `messageBox()`, `formatDateTime()`. |
-| `shared/maps.js` | `addressLink(adresse)`: eine Adresse als Link (mit Stecknadel) zur Route in Google Maps, öffnet ein neues Fenster bzw. auf dem Handy die Maps-App; `routeUrl(adresse)` nur die Adresse des Links. Startpunkt ist der aktuelle Standort. Die Adresse geht erst beim Klick an Google. |
+| `shared/maps.js` | `addressLink(adresse)`: eine Adresse als Link (mit Stecknadel) zur Route in Google Maps, öffnet ein neues Fenster bzw. auf dem Handy die Maps-App; `routeUrl(adresse)` nur die Adresse des Links. Startpunkt ist der aktuelle Standort. Die Adresse geht erst beim Klick an Google. Der vorlesbare Name beginnt mit dem sichtbaren Text (für die Sprachsteuerung). |
 | `shared/tab-icons.js` | `tabIcon(id)`: das Piktogramm eines Reiters für die Leiste links (Linien, 24 × 24). Ein Reiter ohne eigenes bekommt einen Punkt; ein eigenes ist eine Zeile in `ICONS`. |
 | `shared/theme.js` | Erscheinungsbild: `themeChoice()` liefert `"auto"`, `"light"` oder `"dark"`, `setThemeChoice()` setzt es. Hell oder dunkel steht als `data-theme` auf `<html>` (bei „Automatisch“ fehlt es) und bleibt im Browser gespeichert (`localStorage`, Schlüssel `tt-theme`). |
 | `features/settings/sections/appearance.js` | Abschnitt „Erscheinungsbild“ in den Einstellungen: Automatisch (wie das Gerät), Hell oder Dunkel. Für alle Konten, gilt sofort und nur in diesem Browser. |
@@ -160,6 +160,7 @@ in `.gitignore`.
 | `features/F00c-reiter-module.md` | Steckbrief von F0c. |
 | `features/F00d-parallele-features.md` | Steckbrief von F0d. |
 | `features/F00e-abschnitte.md` | Steckbrief von F0e. |
+| `features/F00f-oberflaeche.md` | Steckbrief von F0f. |
 | `ki-nutzung.md` | Protokoll, welche Teile mit KI-Hilfe entstanden sind – Stand bis 2026-11-20, wird nicht mehr ergänzt. |
 | `ki-nutzung/<datum>-<thema>.md` | Neue Einträge im KI-Protokoll, eine Datei je Änderung. |
 | `archiv/` | Unterlagen aus Block 1, nur zum Nachschlagen. |
@@ -614,6 +615,7 @@ Alle Befehle laufen im Ordner `backend/`.
 | F0c | Ein Modul je Reiter | `docs/features/F00c-reiter-module.md` | – | – |
 | F0d | Grundlagen für parallele Features | `docs/features/F00d-parallele-features.md` | – | – |
 | F0e | Abschnitte in gemeinsamen Reitern | `docs/features/F00e-abschnitte.md` | – | – |
+| F0f | Aussehen: Holz-Farben, Reiter-Leiste links, Erscheinungsbild | `docs/features/F00f-oberflaeche.md` | – | – |
 
 Die Anmeldung (F10) greift ins Grundgerüst ein (`main.py`, `conftest.py`, `app.js`,
 `shared/`). Ihr Inhalt steht trotzdem im Feature-Kapitel `docs/handbuch/F10-accounts.md`; hier sind

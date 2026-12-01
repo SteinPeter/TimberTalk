@@ -153,14 +153,27 @@ Der Chef klickt in der Zeile von Max beim Montag auf „+“:
   stehen in CSS-Variablen (`--planning-name`, `--planning-col`, `--planning-days`); die Zellen
   haben `box-sizing: border-box`, sonst wären die Spalten breiter als berechnet. Der Streifen
   rastet an Tagesgrenzen ein, aber nicht mit CSS `scroll-snap` (das bräuchte eine halbe Spalte
-  Auslenkung): `settle()` prüft nach 100 ms Ruhe (und erst, wenn der Finger weg ist), wie weit
+  Auslenkung): `settle()` prüft nach 100 ms Ruhe (und erst, wenn der Finger weg ist – `touchend`
+  oder `touchcancel`, falls der Browser die Berührung abbricht), wie weit
   gezogen wurde – ab `SNAP_SHARE` (15 %) einer Spalte geht es zum nächsten bzw. vorigen Tag, mit
   Schwung auch weiter. So kann auch ein Mittwoch vorne stehen; `anchor` ist der vorderste Tag,
   die Überschrift nennt dann z. B. „KW 48–49, 25.11.–1.12.“. `load()` lädt zwei Wochen davor bis
   vier Wochen danach; kommt man dem Ende nahe, lädt `extendStrip()` zwei Wochen (`STRIP_STEP`)
-  nach und baut neu, ohne dass sich etwas verschiebt. `generation` verwirft Nachgeladenes, wenn
-  inzwischen neu geladen wurde (andere Ansicht); ein ersetzter Streifen tut nichts mehr, ein
-  versteckter Reiter (Breite 0) baut nicht neu. Die Plantafel hat `data-scroll="x"`, damit
+  nach und hängt nur die neuen Spalten an (`strip.add()`, für die Plantafel `addBoardColumns()`
+  mit `headCell()` und `cell()`, für den persönlichen Kalender `personalDay()`). Der Streifen
+  bleibt dabei, wo er gerade ist – auch mitten im Wischen oder mit aufgeklapptem Termin; kommen
+  vorne Tage dazu, rückt die Scrollposition um deren Breite nach (`overflow-anchor: none`, damit
+  der Browser nicht zusätzlich nachrückt). Ein ersetzter Streifen tut nichts mehr, ein
+  versteckter Reiter (Breite 0) baut nicht neu.
+- **Nur die neueste Antwort zählt:** `generation` zählt jedes `load()`. `load()`,
+  `extendStrip()` und `loadMoreMonths()` merken sich die Zahl vor der Anfrage und verwerfen die
+  Antwort (auch einen Fehler), wenn inzwischen neu geladen wurde. Sonst könnte eine langsame
+  Antwort für eine Person die gerade gewählte Plantafel überschreiben.
+- **Tastatur im Streifen:** Es stehen immer mindestens 42 Tage in der Seite, mit allen „+“- und
+  Terminknöpfen. Damit man mit Tab nicht durch Hunderte unsichtbare Knöpfe muss, setzt
+  `markVisible()` jede Zelle bzw. jeden Tag außerhalb des Sichtbereichs auf `inert` (erkannt an
+  `data-day`); beim Scrollen wird nachgeführt, einmal je Bild. Weiter kommt man mit
+  „Folgetag“/„Nächste“. Die Plantafel hat `data-scroll="x"`, damit
   `shared/tables.js` sie nicht untereinander stellt. „Vorwoche“/„Nächste“ springen sieben Tage
   vom vordersten Tag aus, „Heute“ zum Montag dieser Woche. `overscroll-behavior` verhindert,
   dass der Browser beim Wischen am Rand „Zurück“ auslöst.
@@ -177,11 +190,14 @@ Der Chef klickt in der Zeile von Max beim Montag auf „+“:
 - **Monat (nach unten scrollen):** Die Monate stehen untereinander in einem eigenen
   Scrollbereich (`showMonths()`, `.planning-months`), darüber fest die Wochentage. So bleiben
   Leiste und Knöpfe darüber erreichbar. Geladen werden zuerst der Monat und je einer davor und
-  danach (`loadMonth()`, je Monat eine Anfrage, `monthData`); kommt man beim Scrollen nahe ans Ende
+  danach (`fetchMonth()`, je Monat eine Anfrage; `addMonthData()` führt sie in `monthData`
+  zusammen); kommt man beim Scrollen nahe ans Ende
   oder an den Anfang, hängt `loadMoreMonths()` den nächsten an bzw. setzt den vorigen davor und
   rückt die Scrollposition um dessen Höhe nach, damit nichts springt. `followMonth()` macht den
   Monat, der oben steht, zum gezeigten (Überschrift, „Vormonat“/„Folgemonat“, Vorschlag für
-  „Termin eintragen“). Filter und Ansicht bauen die Monate neu, die Scrollposition bleibt.
+  „Termin eintragen“). Der Filter baut die Monate neu, die Scrollposition bleibt
+  (`show({ keepScroll: true })`); nach dem Blättern oder Wechsel der Ansicht steht der Monat von
+  `anchor` oben. Ein Scrollbereich, für den schon neu geladen wird, ändert `anchor` nicht mehr.
   `monthSection()` baut einen Monat als Raster Mo–So (`.planning-month-grid`); vor dem Ersten
   stehen leere Felder (`.planning-month-blank`). Je Tag stehen die Zahl (ein Knopf, öffnet den Tag in der Tagesansicht, `openDay()`),
   ein Feiertag und höchstens drei Termine (`MONTH_LIMIT`), sonst „+ N weitere“. Auf der Plantafel
@@ -203,7 +219,8 @@ Der Chef klickt in der Zeile von Max beim Montag auf „+“:
 - **Ort als Link zu Google Maps:** Wo der Ort eines Termins sichtbar dasteht, ist er ein Link zur
   Route (`addressLink()` aus `shared/maps.js`): in den aufgeklappten Einzelheiten, in der
   Tagesansicht, im Widget „Meine nächsten Termine“ und im Dialog unter dem Feld „Ort“ (dort
-  „Route in Google Maps“, erscheint, sobald ein Ort dasteht). `detailLines()` liefert die Zeile mit
+  „Route in Google Maps“, erscheint, sobald ein Ort dasteht). Der vorlesbare Name beginnt mit dem
+  sichtbaren Text, damit die Sprachsteuerung den Link findet. `detailLines()` liefert die Zeile mit
   dem Ort deshalb als `{ text, time, location }`, `detailNodes()` macht daraus den Link. In der
   Tagesansicht mit Planungsrecht ist das Kärtchen darum kein `<button>` mehr (in einem Knopf darf
   kein Link stehen), sondern ein `<div class="planning-chip-card">`: Der Name ist der Knopf zum
