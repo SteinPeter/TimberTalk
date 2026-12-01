@@ -4,7 +4,8 @@
 > Arbeitspaket AP-1.4, Frist 27.11.2026. Fertig: Backend, API (mit Anmeldung F10 und
 > Änderungsprotokoll F11), Reiter mit Liste, Suche, Export, Formularen und Dialogen – Speichern
 > über `sendJson()` aus `shared/api.js`, Demo-Datensatz (LD-09), Export-Prüfungen (LN-05),
-> S-11-Vorbereitung ohne Registrierung.
+> S-11-Vorbereitung ohne Registrierung. Nach dem Review zu PR #11 (2026-12-01): Knöpfe und
+> Suchfeld mit den gemeinsamen Klassen, E-Mail-Prüfung in Reiter und Backend.
 > Offen: Registrierung und Bestätigung der KI-Werkzeuge (S-09/S-10), `kunde_anlegen` nach S-11
 > (D9), DSGVO-Löschung (D3), Rechte für Kunden (D11), Demo-Daten in `timbertalk/demo.py` (D12).
 >
@@ -36,7 +37,8 @@ Im Meeting wird genau das vorgeführt:
 
 1. **Anlegen:** Ein Privatkunde (Vorname, Nachname, Adresse) und ein Firmenkunde (Firmenname,
    Adresse) werden angelegt und sind nach dem Neuladen noch da. Ohne Nachname (privat) bzw. ohne
-   Firmenname (Firma) lehnt die API das Speichern ab.
+   Firmenname (Firma) lehnt die API das Speichern ab. Die E-Mail-Adresse ist freiwillig; eine
+   ungültige (z. B. `kein-at`) lehnen Reiter und API mit deutscher Meldung ab.
 2. **Suchen:** Die Suche findet Kunden nach Name, Ort, PLZ, Telefon und E-Mail, ohne Rücksicht auf
    Groß- und Kleinschreibung – auch bei Umlauten („müller“ findet „Müller“).
 3. **Bearbeiten:** Adresse und Kontaktdaten eines Kunden werden geändert und bleiben gespeichert.
@@ -61,7 +63,9 @@ Im Meeting wird genau das vorgeführt:
     funktionieren. Die Formulare (Anlegen, Bearbeiten, Privat/Firma) und die Dialoge (Archivieren,
     Wiederherstellen, Löschen mit Häkchen) speichern über `sendJson()` (`WRITE_ENABLED = true`).
     Eine Erfolgsmeldung erscheint nur, wenn die Antwort die Änderung bestätigt; lehnt der Server
-    ab, steht seine deutsche Meldung im Dialog („Nicht gespeichert: …“).
+    ab, steht seine deutsche Meldung im Dialog („Nicht gespeichert: …“). Knöpfe, Suchfeld und
+    Formularfelder nutzen die gemeinsamen Klassen aus `style.css` (`button`, `button-quiet`,
+    `form-field` …) und sehen aus wie in den anderen Reitern.
 12. **Anmeldung und Protokoll:** Ohne Anmeldung antwortet jeder Kunden-Endpunkt (auch der Export)
     mit 401. Jede erfolgreiche Änderung steht im Änderungsprotokoll unter „Kunden“ mit ihrem Namen
     (`summary`, z. B. „Kunde anlegen“).
@@ -193,7 +197,7 @@ ganze Zahl als `customer_id` erwartet.
 | `name` | Anzeigename, bildet der Service (Firmenname bzw. „Vorname Nachname“) |
 | `company_name`, `first_name`, `last_name` | Name je nach Kundenart |
 | `street`, `zip`, `city` | Adresse |
-| `phone`, `email` | Kontakt |
+| `phone`, `email` | Kontakt; `email` freiwillig, wenn angegeben: genau ein `@`, danach ein Name mit Punkt, keine Leerzeichen |
 | `note` | freie Notiz |
 | `search_text` | kleingeschriebener Suchtext, bildet der Service |
 | `archived` | archiviert ja/nein |
@@ -204,7 +208,7 @@ Zusatzfelder. Sie kommen nur mit bestätigter fachlicher Anforderung. Geldbeträ
 
 ## Offene Fragen im Überblick
 
-Stand 2026-11-27, angepasst an `main`. Details in der Tabelle darunter.
+Stand 2026-12-01, angepasst an `main` und das Review zu PR #11. Details in der Tabelle darunter.
 
 - **Berechtigungen (D11):** Heute darf jede angemeldete Person Kunden sehen, anlegen, ändern,
   archivieren, löschen und exportieren. Welche Rollen was dürfen, ist nicht entschieden; ein Recht
@@ -216,7 +220,8 @@ Stand 2026-11-27, angepasst an `main`. Details in der Tabelle darunter.
 - **DSGVO (D3):** Löschen gegen Aufbewahrungspflichten, Kunden mit Projekten, Auskunft, Nachweis,
   Sicherungen, Exportdateien und Kundendaten im Änderungsprotokoll – siehe „Datenschutz“.
 - **Demo-Daten (D12):** `customers/demo.py` bleibt; die gemeinsame `timbertalk/demo.py` ist
-  unverändert.
+  unverändert. Vereinheitlichung in einem eigenen PR nach dem Merge.
+- **Aussehen (D13):** Dialograhmen und „Kundenart“ ohne gemeinsame Klasse.
 
 ## Offene Entscheidungen
 
@@ -228,12 +233,13 @@ Stand 2026-11-27, angepasst an `main`. Details in der Tabelle darunter.
 | D4 | ~~S-11 als Exportformat~~ – erledigt: S-11 beschreibt KI-Werkzeuge, kein Exportformat. | Export nach Abschnitt „Export“ (LN-05). |
 | D5 | **Export vs. Backup:** Gehört der Export zu F2 oder zum Feature `backup`? | F2 exportiert nur die Kundenliste. |
 | D6 | ~~`shared/api.js` kann nur GET~~ – erledigt: `main` bietet `sendJson(method, path, body)`. | `sendChange()` ruft `sendJson()`; `WRITE_ENABLED = true`, im Browser mit Anmeldung geprüft. Fehlertexte kommen als Text in `detail`. |
-| D7 | **Pflichtfelder:** Reichen Nachname bzw. Firmenname? | Ja, sonst alles freiwillig. |
+| D7 | **Pflichtfelder:** Reichen Nachname bzw. Firmenname? | Ja, sonst alles freiwillig. Eine angegebene E-Mail-Adresse muss gültig aussehen (Review PR #11). Ob es die Adresse gibt, prüft niemand. |
 | D8 | **Archivierte Kunden in Projekten:** Darf F3 einem archivierten Kunden ein Projekt geben? | `get_customer` liefert auch archivierte Kunden mit `archived`; F3 entscheidet. |
 | D9 | **`kunde_anlegen` in S-11 v0.1 hat nur `name`.** S-11 um Kundenart und Vor-/Nachname bzw. Firmenname ergänzen, oder `name` in F2 einer Kundenart zuordnen? | Nicht umgesetzt; Vorschlag an S-11: optionale Felder `kundenart`, `vorname`, `nachname`, `firmenname`. |
 | D10 | **`felder` in `kunde_aendern`:** Welche Schlüssel sind erlaubt, darf `name` geändert werden? | Erlaubt sind `strasse`, `plz`, `ort`, `telefon`, `email`; `name` wird abgewiesen (Code `offen`). |
 | D11 | **Rechte (F10):** Wer darf Kunden sehen, anlegen, ändern, archivieren, löschen und exportieren? `permissions.py` hat noch kein Kundenrecht. | Jede angemeldete Person darf alles. Ein Recht (z. B. `customers.edit`, `customers.delete`) braucht eine Zeile in der gemeinsamen Datei `permissions.py` – erst nach Abstimmung. |
-| D12 | **Demo-Daten (CLAUDE.md):** Features ergänzen den Beispielbetrieb in `backend/timbertalk/demo.py`. F2 hat eigene Demo-Daten in `customers/demo.py` (LD-09). | Unverändert gelassen; `timbertalk/demo.py` ist eine gemeinsame Datei. Nach Freigabe: Kunden aus `DEMO_CUSTOMERS` über `customers.service` in `seed()` anlegen. |
+| D12 | **Demo-Daten (CLAUDE.md):** Features ergänzen den Beispielbetrieb in `backend/timbertalk/demo.py`. F2 hat eigene Demo-Daten in `customers/demo.py` (LD-09). | Unverändert gelassen; `timbertalk/demo.py` ist eine gemeinsame Datei. Laut Review zu PR #11 in einem eigenen PR **nach dem Merge**: Kunden aus `DEMO_CUSTOMERS` über `customers.service` in `seed()` anlegen. |
+| D13 | **Aussehen von Dialog und „Kundenart“:** Für den Rahmen von `<dialog>` und für `<fieldset>` gibt es keine gemeinsame Klasse; sie sehen aus wie im Browser. | Eigene Klassen `customers-*` erst mit Freigabe für `style.css` (gemeinsame Datei). |
 
 ## Nicht dabei
 

@@ -216,6 +216,53 @@ def test_pflichtfeld_leeren_wird_abgelehnt(session: Session) -> None:
         service.update_customer(session, created.id, CustomerUpdate(last_name=""))
 
 
+# E-Mail ist freiwillig. Ist sie angegeben, muss sie wie eine Adresse aussehen (Review PR #11).
+UNGUELTIGE_EMAILS = [
+    "kein-at",
+    "erika@",
+    "@example.com",
+    "erika@example",
+    "erika @example.com",
+    "erika@@example.com",
+    "erika@example.com,info@example.com",
+]
+
+
+@pytest.mark.parametrize("email", UNGUELTIGE_EMAILS)
+def test_ungueltige_email_wird_abgelehnt(session: Session, email: str) -> None:
+    with pytest.raises(service.CustomerError) as error:
+        service.create_customer(session, privat(email=email))
+    assert error.value.code == "ungueltig"
+    assert "E-Mail-Adresse ist ungültig" in str(error.value)
+    assert service.list_customers(session) == []
+
+
+@pytest.mark.parametrize("email", ["", "erika@example.com", "e.muster-1+angebot@post.example.org"])
+def test_email_ist_freiwillig_und_gueltige_adressen_gehen(session: Session, email: str) -> None:
+    created = service.create_customer(session, privat(email=email))
+    assert created.email == email
+
+
+def test_email_mit_leerzeichen_am_rand_wird_bereinigt(session: Session) -> None:
+    created = service.create_customer(session, privat(email="  erika@example.com  "))
+    assert created.email == "erika@example.com"
+
+
+def test_ungueltige_email_beim_bearbeiten_wird_abgelehnt(session: Session) -> None:
+    created = service.create_customer(session, privat())
+    with pytest.raises(service.CustomerError) as error:
+        service.update_customer(session, created.id, CustomerUpdate(email="kein-at"))
+    assert error.value.code == "ungueltig"
+    session.expire_all()
+    assert service.get_customer(session, created.id).email == "erika@example.com"
+
+
+def test_email_beim_bearbeiten_leeren_ist_erlaubt(session: Session) -> None:
+    created = service.create_customer(session, privat())
+    changed = service.update_customer(session, created.id, CustomerUpdate(email=""))
+    assert changed.email == ""
+
+
 def test_unbekannten_kunden_bearbeiten(session: Session) -> None:
     with pytest.raises(service.CustomerError) as error:
         service.update_customer(session, 999, CustomerUpdate(city="Musterstadt"))
@@ -368,6 +415,26 @@ def test_api_anlegen_ohne_pflichtfeld_gibt_422_mit_meldung(client: TestClient) -
     response = client.post("/api/customers", json=PRIVAT_JSON | {"last_name": ""})
     assert response.status_code == 422
     assert "Nachname" in response.json()["detail"]  # deutsche Meldung als Text für api.js
+
+
+def test_api_anlegen_mit_ungueltiger_email_gibt_422_mit_meldung(client: TestClient) -> None:
+    response = client.post("/api/customers", json=PRIVAT_JSON | {"email": "kein-at"})
+    assert response.status_code == 422
+    assert "E-Mail-Adresse ist ungültig" in response.json()["detail"]
+    assert client.get("/api/customers").json() == []  # nichts gespeichert
+
+
+def test_api_anlegen_ohne_email_geht(client: TestClient) -> None:
+    customer = anlegen(client, PRIVAT_JSON | {"email": ""})
+    assert customer["email"] == ""
+
+
+def test_api_bearbeiten_mit_ungueltiger_email_gibt_422(client: TestClient) -> None:
+    created = anlegen(client, PRIVAT_JSON)
+    response = client.patch(f"/api/customers/{created['id']}", json={"email": "erika@"})
+    assert response.status_code == 422
+    assert "E-Mail-Adresse ist ungültig" in response.json()["detail"]
+    assert client.get(f"/api/customers/{created['id']}").json()["email"] == "erika@example.com"
 
 
 def test_api_nur_mit_anmeldung(anonymous_client: TestClient) -> None:
@@ -814,6 +881,13 @@ def test_reiter_pflichtfelder_wie_im_backend() -> None:
     assert re.search(r'key: "company_name".*?required: \["business"\]', code)
     assert re.search(r'key: "last_name".*?required: \["private"\]', code)
     assert len(re.findall(r"required: \[", code)) == 2
+
+
+def test_reiter_prueft_email_wie_das_backend() -> None:
+    # Reiter und Backend benutzen dasselbe Muster, sonst lehnt eins ab, was das andere annimmt.
+    pattern = re.search(r"const EMAIL_PATTERN = /(.+)/;", reiter_code())
+    assert pattern, "EMAIL_PATTERN fehlt in customers.js"
+    assert pattern.group(1) == service.EMAIL_PATTERN.pattern
 
 
 def test_reiter_nutzt_noch_keine_eigenen_css_klassen() -> None:

@@ -9,6 +9,7 @@
 
 import csv
 import io
+import re
 
 from sqlmodel import Session, select
 
@@ -18,6 +19,11 @@ from timbertalk.features.customers.models import (
     CustomerUpdate,
     now_utc,
 )
+
+# Einfache Prüfung einer E-Mail-Adresse: genau ein @, davor etwas, danach ein Name mit Punkt,
+# keine Leerzeichen. Mehr prüft sie bewusst nicht – ob es die Adresse gibt, weiß nur der Mailserver.
+# Der Reiter (customers.js) benutzt dasselbe Muster; ein Test vergleicht beide.
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class CustomerError(ValueError):
@@ -87,6 +93,7 @@ def check_customer_input(data: CustomerInput) -> CustomerInput:
     """Prüft die Angaben, ohne etwas zu speichern, und gibt sie bereinigt zurück.
 
     Pflicht ist bei Privatkunden der Nachname, bei Firmen der Firmenname (Steckbrief D7).
+    Die E-Mail-Adresse ist freiwillig; ist sie angegeben, muss sie wie eine Adresse aussehen.
     Gedacht auch als Vorschau für eine spätere Bestätigung (S-10).
     """
     cleaned = _clean(data)
@@ -94,6 +101,11 @@ def check_customer_input(data: CustomerInput) -> CustomerInput:
         raise CustomerError("ungueltig", "Bei einer Firma ist der Firmenname Pflicht.")
     if cleaned.customer_type == "private" and not cleaned.last_name:
         raise CustomerError("ungueltig", "Bei einem Privatkunden ist der Nachname Pflicht.")
+    if cleaned.email and not EMAIL_PATTERN.match(cleaned.email):
+        raise CustomerError(
+            "ungueltig",
+            "Die E-Mail-Adresse ist ungültig. Bitte im Format name@example.com angeben.",
+        )
     return cleaned
 
 

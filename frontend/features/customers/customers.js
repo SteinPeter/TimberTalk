@@ -5,8 +5,9 @@
 // das sendJson() aufruft und erst nach einer passenden Antwort Erfolg meldet. Mit
 // WRITE_ENABLED = false lassen sich Formulare und Dialoge öffnen, gespeichert wird dann nichts
 // (Steckbrief docs/features/F02-customers.md, D6).
-// Eigene CSS-Klassen kommen erst mit der Freigabe für style.css; bis dahin nur vorhandene Klassen
-// (hint, empty, status) und Standard-Elemente des Browsers (<dialog>, <fieldset>).
+// Aussehen: nur die gemeinsamen Klassen aus style.css wie in den anderen Reitern – button,
+// button-quiet, form, form-field, form-check, form-hint, form-actions, form-message, dazu hint,
+// empty und status. Eigene Klassen customers-* kommen erst mit der Freigabe für style.css.
 
 import { API_BASE } from "../../config.js";
 import { getJson, sendJson } from "../../shared/api.js";
@@ -33,7 +34,7 @@ const FIELDS = [
   { key: "zip", label: "PLZ", max: 20 },
   { key: "city", label: "Ort", max: 200 },
   { key: "phone", label: "Telefon", max: 50 },
-  { key: "email", label: "E-Mail", max: 200 },
+  { key: "email", label: "E-Mail", max: 200, placeholder: "name@example.com" },
   { key: "note", label: "Notiz", max: 2000, multiline: true },
 ];
 
@@ -51,6 +52,10 @@ const ACTIONS = {
 // Wartezeit nach dem letzten Tastendruck, bevor gesucht wird (in Millisekunden).
 const SEARCH_DELAY = 250;
 
+// Einfache Prüfung einer E-Mail-Adresse: genau ein @, davor etwas, danach ein Name mit Punkt,
+// keine Leerzeichen. Dasselbe Muster wie EMAIL_PATTERN in service.py – ein Test vergleicht beide.
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 // --- Prüfen (auch für Browser-Prüfungen exportiert) -------------------------------------------
 
 // Gehört das Feld zur Kundenart?
@@ -59,7 +64,8 @@ function belongsTo(field, type) {
 }
 
 // Prüft die Eingaben eines Formulars. Gibt {Feldname: Meldung} zurück; leer heißt: alles gut.
-// Dieselben Regeln wie im Backend: Pflicht ist Nachname (privat) bzw. Firmenname (Firma).
+// Dieselben Regeln wie im Backend: Pflicht ist Nachname (privat) bzw. Firmenname (Firma);
+// die E-Mail ist freiwillig, muss aber wie eine Adresse aussehen, wenn sie angegeben ist.
 export function validateCustomer(type, values) {
   const errors = {};
   if (!TYPE_LABELS[type]) {
@@ -76,6 +82,8 @@ export function validateCustomer(type, values) {
       errors[field.key] = `Bitte geben Sie ${what} an.`;
     } else if (value.length > field.max) {
       errors[field.key] = `Höchstens ${field.max} Zeichen (jetzt ${value.length}).`;
+    } else if (field.key === "email" && value && !EMAIL_PATTERN.test(value)) {
+      errors.email = "Bitte geben Sie eine gültige E-Mail-Adresse an, z. B. name@example.com.";
     }
   }
   return errors;
@@ -116,7 +124,7 @@ export function errorMessage(error) {
     403: "Dafür fehlt Ihnen das Recht.",
     404: "Diesen Kunden gibt es nicht mehr. Bitte schließen Sie den Dialog und suchen Sie neu.",
     409: "Nur archivierte Kunden lassen sich endgültig löschen. Bitte erst archivieren.",
-    422: "Die Angaben wurden abgelehnt. Bitte prüfen Sie die Pflichtfelder.",
+    422: "Die Angaben wurden abgelehnt. Bitte prüfen Sie Pflichtfelder und E-Mail-Adresse.",
   };
   if (status) {
     return `Nicht gespeichert. ${texts[status] ?? "Die Änderung konnte nicht gespeichert werden."}`;
@@ -149,17 +157,19 @@ export async function render(panel) {
     <h1>Kunden</h1>
     <p class="hint">Kunden suchen, ansehen und pflegen.</p>
 
-    <p>
-      <label>Suchen
-        <input type="search" name="q" autocomplete="off" size="34"
-          placeholder="Name, Ort, PLZ, Telefon oder E-Mail">
-      </label>
-      <label><input type="checkbox" name="archived"> Archivierte zeigen</label>
-    </p>
-    <p>
-      <button type="button" data-role="new">Neuer Kunde</button>
-      <a data-role="export" download="kunden.csv">Als CSV exportieren</a>
-    </p>
+    <div class="form-actions">
+      <button type="button" class="button" data-role="new">Neuer Kunde</button>
+      <button type="button" class="button-quiet" data-role="export">Als CSV exportieren</button>
+    </div>
+    <label class="form-field">
+      <span>Suchen</span>
+      <input type="search" name="q" autocomplete="off"
+        placeholder="Name, Ort, PLZ, Telefon oder E-Mail">
+    </label>
+    <label class="form-check">
+      <input type="checkbox" name="archived">
+      <span>Archivierte zeigen</span>
+    </label>
     <p class="hint" data-role="write-notice"></p>
 
     <p data-role="feedback" role="status" aria-live="polite"></p>
@@ -169,7 +179,7 @@ export async function render(panel) {
 
   const search = panel.querySelector('input[name="q"]');
   const archived = panel.querySelector('input[name="archived"]');
-  const exportLink = panel.querySelector('[data-role="export"]');
+  const exportButton = panel.querySelector('[data-role="export"]');
   const feedback = panel.querySelector('[data-role="feedback"]');
   const count = panel.querySelector('[data-role="count"]');
   const list = panel.querySelector('[data-role="list"]');
@@ -190,7 +200,6 @@ export async function render(panel) {
     if (archived.checked) {
       params.set("include_archived", "true");
     }
-    exportLink.href = exportUrl(archived.checked);
     count.textContent = "Kunden werden geladen …";
 
     try {
@@ -223,6 +232,7 @@ export async function render(panel) {
   }
 
   panel.querySelector('[data-role="new"]').addEventListener("click", () => openAction("create"));
+  exportButton.addEventListener("click", () => downloadExport(archived.checked));
 
   // Suchen schon beim Tippen, aber erst nach einer kurzen Pause.
   let timer;
@@ -235,11 +245,23 @@ export async function render(panel) {
   await load();
 }
 
-// Adresse der CSV-Datei. Der Browser lädt sie über den Link herunter – das ist keine Abfrage
-// mit fetch, deshalb geht sie nicht über getJson().
+// Adresse der CSV-Datei. Der Browser lädt sie über einen Download-Link herunter – das ist keine
+// Abfrage mit fetch, deshalb geht sie nicht über getJson().
 function exportUrl(includeArchived) {
   const query = includeArchived ? "?include_archived=true" : "";
   return `${API_BASE}/api/customers/export.csv${query}`;
+}
+
+// Startet den Download: ein kurzer, unsichtbarer Link mit download-Attribut, der sofort geklickt
+// wird. So sieht „Als CSV exportieren“ aus wie die anderen Knöpfe und bleibt ein echter Download.
+function downloadExport(includeArchived) {
+  const link = document.createElement("a");
+  link.href = exportUrl(includeArchived);
+  link.download = "kunden.csv";
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
 }
 
 // --- Liste ------------------------------------------------------------------------------------
@@ -285,7 +307,8 @@ function customerDetails(customer) {
 
 // Die Aktionen zu einem Kunden. Löschen gibt es nach der vorläufigen Regel nur für archivierte.
 function customerActions(customer, openAction) {
-  const actions = document.createElement("p");
+  const actions = document.createElement("div");
+  actions.className = "form-actions";
   const choices = customer.archived
     ? [
         ["update", "Bearbeiten …"],
@@ -297,7 +320,7 @@ function customerActions(customer, openAction) {
         ["archive", "Archivieren …"],
       ];
   for (const [action, label] of choices) {
-    actions.append(button(label, () => openAction(action, customer)), " ");
+    actions.append(button(label, () => openAction(action, customer), "button-quiet"));
   }
   return actions;
 }
@@ -310,6 +333,7 @@ function openCustomerForm(panel, customer, done) {
   const dialog = document.createElement("dialog");
   dialog.setAttribute("aria-labelledby", "customers-form-title");
   const form = document.createElement("form");
+  form.className = "form";
   form.noValidate = true; // eigene, deutsche Meldungen statt der Browser-Meldungen
 
   const heading = document.createElement("h2");
@@ -328,6 +352,7 @@ function openCustomerForm(panel, customer, done) {
   let type = customer?.customer_type ?? "private";
   for (const [value, label] of Object.entries(TYPE_LABELS)) {
     const option = document.createElement("label");
+    option.className = "form-check";
     const radio = document.createElement("input");
     radio.type = "radio";
     radio.name = "customer_type";
@@ -337,7 +362,9 @@ function openCustomerForm(panel, customer, done) {
       type = value;
       update();
     });
-    option.append(radio, ` ${label} `);
+    const text = document.createElement("span");
+    text.textContent = label;
+    option.append(radio, text);
     typeBox.append(option);
   }
   form.append(typeBox);
@@ -351,22 +378,25 @@ function openCustomerForm(panel, customer, done) {
   const rows = {};
   const notes = {};
   for (const field of FIELDS) {
-    const row = document.createElement("p");
-    const label = document.createElement("label");
+    // Aufbau wie field() in shared/dom.js: Beschriftung, Feld und Meldung untereinander.
+    const row = document.createElement("label");
+    row.className = "form-field";
+    const label = document.createElement("span");
     const input = document.createElement(field.multiline ? "textarea" : "input");
     input.id = `customers-field-${field.key}`;
     input.name = field.key;
     input.maxLength = field.max;
     if (!field.multiline) {
       input.type = field.key === "email" ? "email" : field.key === "phone" ? "tel" : "text";
-      input.size = 34;
     } else {
       input.rows = 3;
-      input.cols = 34;
+    }
+    if (field.placeholder) {
+      input.placeholder = field.placeholder;
     }
     input.value = customer?.[field.key] ?? "";
-    label.htmlFor = input.id;
-    const note = document.createElement("span");
+    const note = document.createElement("small");
+    note.className = "form-hint";
     note.id = `${input.id}-note`;
     note.setAttribute("aria-live", "polite");
     input.setAttribute("aria-describedby", note.id);
@@ -374,19 +404,17 @@ function openCustomerForm(panel, customer, done) {
       touched.add(field.key);
       update();
     });
-    // Meldung in eigener Zeile unter dem Feld, damit sie auch schmal nicht mitten im Satz umbricht.
-    row.append(label, document.createElement("br"), input, document.createElement("br"), note);
+    row.append(label, input, note);
     form.append(row);
     inputs[field.key] = input;
     rows[field.key] = row;
     notes[field.key] = { label, note, field };
   }
 
-  const error = paragraph("", "");
-  error.setAttribute("role", "alert");
-  const save = button(editing ? "Änderungen speichern" : "Kunde anlegen");
+  const error = errorBox();
+  const save = button(editing ? "Änderungen speichern" : "Kunde anlegen", null, "button");
   save.type = "submit";
-  const cancel = button("Abbrechen", () => dialog.close());
+  const cancel = button("Abbrechen", () => dialog.close(), "button-quiet");
   form.append(error, buttonRow(cancel, save));
   dialog.append(form);
 
@@ -475,11 +503,12 @@ function openConfirmDialog(panel, action, customer, done) {
     dialog.append(paragraph(WRITE_DISABLED_NOTICE, "hint"));
   }
 
-  const cancel = button("Abbrechen", () => dialog.close());
-  const confirm = button(texts.button);
+  const cancel = button("Abbrechen", () => dialog.close(), "button-quiet");
+  const confirm = button(texts.button, null, "button");
   if (texts.confirm) {
     // Ausdrückliche Bestätigung: Ohne Häkchen bleibt der Knopf gesperrt.
     const label = document.createElement("label");
+    label.className = "form-check";
     const check = document.createElement("input");
     check.type = "checkbox";
     check.name = "confirm";
@@ -487,14 +516,13 @@ function openConfirmDialog(panel, action, customer, done) {
     check.addEventListener("change", () => {
       confirm.disabled = !check.checked;
     });
-    label.append(check, ` ${texts.confirm}`);
-    const row = document.createElement("p");
-    row.append(label);
-    dialog.append(row);
+    const text = document.createElement("span");
+    text.textContent = texts.confirm;
+    label.append(check, text);
+    dialog.append(label);
   }
 
-  const error = paragraph("", "");
-  error.setAttribute("role", "alert");
+  const error = errorBox();
   confirm.addEventListener("click", () =>
     submit(dialog, [confirm, cancel], error, async () => {
       await sendChange(action, customer.id);
@@ -517,11 +545,13 @@ async function submit(dialog, buttons, error, work) {
     item.disabled = true;
   }
   error.textContent = "";
+  error.hidden = true;
   try {
     await work();
     dialog.close();
   } catch (problem) {
     error.textContent = errorMessage(problem);
+    error.hidden = false;
     buttons.forEach((item, index) => {
       item.disabled = before[index];
     });
@@ -535,9 +565,11 @@ function showDialog(panel, dialog) {
   dialog.showModal();
 }
 
-function button(label, onClick) {
+// Ein Knopf mit gemeinsamer Klasse: "button" für die Hauptaktion, "button-quiet" für alle anderen.
+function button(label, onClick, className) {
   const element = document.createElement("button");
   element.type = "button";
+  element.className = className;
   element.textContent = label;
   if (onClick) {
     element.addEventListener("click", onClick);
@@ -547,9 +579,19 @@ function button(label, onClick) {
 
 // Abbrechen links, die Aktion rechts (alerts.md › Place buttons where people expect).
 function buttonRow(cancel, action) {
-  const row = document.createElement("p");
-  row.append(cancel, " ", action);
+  const row = document.createElement("div");
+  row.className = "form-actions";
+  row.append(cancel, action);
   return row;
+}
+
+// Platz für eine Fehlermeldung im Formular oder Dialog. Unsichtbar, solange sie leer ist.
+function errorBox() {
+  const box = paragraph("", "form-message");
+  box.dataset.kind = "error";
+  box.setAttribute("role", "alert");
+  box.hidden = true;
+  return box;
 }
 
 function paragraph(text, className) {

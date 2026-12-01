@@ -13,24 +13,34 @@
 | `backend/timbertalk/features/customers/api.py` | Endpunkte unter `/api/customers`; übersetzt `CustomerError` in HTTP-Statuscodes |
 | `backend/timbertalk/features/customers/demo.py` | Demo-Datensatz (LD-09): zehn erfundene Kunden, `load_demo_customers()` und Befehl zum Laden in eine eigene Datei |
 | `backend/timbertalk/features/customers/tools.py` | S-11-Vorbereitung: übersetzt Werkzeug-Eingaben auf den Service, prüft ohne Speichern; kein Katalog, keine Registrierung |
-| `backend/timbertalk/features/customers/test_customers.py` | Tests für Service, Endpunkte, Demo-Datensatz, Export und `tools.py` mit erfundenen Daten; Anmeldung (401), Protokoll-Namen (`summary`); Regelprüfungen am Quelltext von `customers.js` (nur `getJson`/`sendJson`, `innerHTML` nur fest, Schreiben nur mit `sendJson`, Längen und Pflicht wie im Backend) |
-| `frontend/features/customers/customers.js` | Reiter „Kunden“: Liste mit Suche, Schalter „Archivierte zeigen“, Kundendaten, CSV-Link; Formular Anlegen/Bearbeiten, Dialoge Archivieren/Wiederherstellen/Löschen; Speichern über `sendChange()` → `sendJson()` |
+| `backend/timbertalk/features/customers/test_customers.py` | Tests für Service, Endpunkte, Demo-Datensatz, Export und `tools.py` mit erfundenen Daten; Anmeldung (401), Protokoll-Namen (`summary`); Regelprüfungen am Quelltext von `customers.js` (nur `getJson`/`sendJson`, `innerHTML` nur fest, Schreiben nur mit `sendJson`, Längen, Pflicht und E-Mail-Muster wie im Backend) |
+| `frontend/features/customers/customers.js` | Reiter „Kunden“: Liste mit Suche, Schalter „Archivierte zeigen“, Kundendaten, Knopf „Als CSV exportieren“; Formular Anlegen/Bearbeiten, Dialoge Archivieren/Wiederherstellen/Löschen; Speichern über `sendChange()` → `sendJson()` |
 
 ## Der Reiter
 
 Abfragen laufen nur über `shared/api.js`: Lesen mit `getJson()`, Schreiben mit
 `sendJson(method, path, body)`. Beide schicken das Anmelde-Cookie mit; bei 401 lädt `api.js` die
-Seite neu und zeigt die Anmeldung. Eigene CSS-Klassen gibt es noch nicht; der Reiter benutzt nur `hint`,
-`empty`, `status` und Standard-Elemente des Browsers (`<details>`, `<dialog>`, `<fieldset>`).
+Seite neu und zeigt die Anmeldung. Eigene CSS-Klassen gibt es noch nicht. Der Reiter benutzt die
+gemeinsamen Klassen aus `style.css` wie die anderen Reiter: `button` für die Hauptaktion („Neuer
+Kunde“, „Kunde anlegen“, „Archivieren“ …), `button-quiet` für alle anderen Knöpfe, `form`,
+`form-field` (Beschriftung, Feld, Meldung untereinander – wie `field()` in `shared/dom.js`),
+`form-check` für Häkchen und Auswahl, `form-hint` für Meldungen am Feld, `form-actions` für
+Knopfreihen und `form-message` für Fehler im Dialog; dazu `hint`, `empty`, `status`. Ohne
+gemeinsame Klasse bleiben `<details>`, der Rahmen von `<dialog>` und `<fieldset>` (Steckbrief D13).
 
 - **Liste:** `GET /api/customers` über `getJson()`. Jeder Kunde ist ein `<details>`: die Zeile
   zeigt Name und Ort, aufgeklappt die Daten als `<dl class="status">` und die Aktionen.
 - **Suche:** sucht 250 ms nach dem letzten Tastendruck (`SEARCH_DELAY`). Jede Suche hat eine
   Nummer; eine verspätete ältere Antwort wird verworfen.
-- **Export:** ein normaler Link mit `download` auf `/api/customers/export.csv` (mit `API_BASE` aus
-  `config.js`). Der Browser lädt die Datei; das ist keine `fetch`-Abfrage.
+- **Export:** ein Knopf. `downloadExport()` legt kurz einen unsichtbaren Link mit `download` auf
+  `/api/customers/export.csv` an (mit `API_BASE` aus `config.js`) und klickt ihn. Der Browser lädt
+  die Datei; das ist keine `fetch`-Abfrage.
 - **Felder:** `FIELDS` sagt je Feld: Beschriftung, Kundenart (`types`), Pflicht (`required`) und
-  Höchstlänge (`max`, wie in `models.py`). Anzeige, Formular und Prüfung nutzen dieselbe Liste.
+  Höchstlänge (`max`, wie in `models.py`), beim E-Mail-Feld auch den Platzhalter
+  `name@example.com`. Anzeige, Formular und Prüfung nutzen dieselbe Liste.
+- **E-Mail:** freiwillig. Ist sie ausgefüllt, prüft `validateCustomer()` sie mit `EMAIL_PATTERN` –
+  demselben Muster wie `EMAIL_PATTERN` in `service.py` (ein Test vergleicht beide): genau ein `@`,
+  davor etwas, danach ein Name mit Punkt, keine Leerzeichen.
 - **Formular** (`openCustomerForm`): ein `<dialog>` mit Kundenart als Auswahl (Privatkunde/Firma);
   es zeigt nur die Felder dieser Art. `validateCustomer()` prüft bei jeder Eingabe; Meldungen
   erscheinen unter dem Feld, sobald jemand hineingetippt oder „Speichern“ versucht hat. Solange
@@ -83,7 +93,7 @@ Wegen `Depends(...)` im Parameter steht oben in `api.py` `# ruff: noqa: B008`.
 
 | Funktion | Was sie tut |
 | --- | --- |
-| `check_customer_input(data)` | Entfernt Leerzeichen und prüft die Pflicht: Nachname (privat) bzw. Firmenname (Firma). Speichert nichts. |
+| `check_customer_input(data)` | Entfernt Leerzeichen und prüft die Pflicht: Nachname (privat) bzw. Firmenname (Firma); eine angegebene E-Mail muss zu `EMAIL_PATTERN` passen („Die E-Mail-Adresse ist ungültig …“ → 422). Gilt auch beim Bearbeiten und in `tools.py`. Speichert nichts. |
 | `create_customer(session, data)` | Prüft, bildet Anzeigename und Suchtext, speichert. |
 | `get_customer(session, customer_id)` | Ein Kunde, auch archiviert; unbekannte Nummer → `None` (für andere Features). |
 | `require_customer(session, customer_id)` | Wie `get_customer`, aber unbekannte Nummer → `CustomerError` `nicht_gefunden` (für die API). |
