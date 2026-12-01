@@ -336,8 +336,16 @@ export async function render(panel) {
       if (started !== generation) {
         return;
       }
+      // Nichts Altes unter der neuen Überschrift zeigen: Zeitraum vergessen, Anzeige leeren.
+      // Der nächste erfolgreiche load() baut alles neu auf.
       entries = [];
+      stripStart = null;
+      stripEnd = null;
+      months = [];
+      monthData.clear();
+      content.replaceChildren();
       message.show(error.message, true);
+      return;
     }
     show();
   }
