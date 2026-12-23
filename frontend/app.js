@@ -12,6 +12,7 @@ import { avatar, el, lastName, menuButton, openSettings } from "./shared/dom.js"
 import { loadLoginInfo, renderFirstPassword, renderLogin } from "./shared/login.js";
 import { notificationsButton } from "./shared/notifications.js";
 import { can, loadAccount, logout } from "./shared/session.js";
+import { tabIcon } from "./shared/tab-icons.js";
 import { watchTables } from "./shared/tables.js";
 
 // Keine Seite soll quer scrollen: Zu breite Tabellen stehen dann untereinander (tables.js).
@@ -100,9 +101,10 @@ function startTabs(tabs) {
   // keinen eigenen Link – dorthin führt das Logo oben links.
   for (const reiter of tabs) {
     if (reiter.id !== DEFAULT_TAB) {
-      const link = document.createElement("a");
-      link.href = `#${reiter.id}`;
-      link.textContent = reiter.title;
+      // Piktogramm und Name; in der kompakten Leiste ist der Name unsichtbar (aber vorlesbar)
+      // und erscheint, wenn die Leiste beim Darüberfahren aufklappt (style.css).
+      const label = el("span", { class: "tab-label" }, reiter.title);
+      const link = el("a", { href: `#${reiter.id}` }, tabIcon(reiter.id), label);
       nav.append(link);
     }
 
@@ -167,22 +169,26 @@ function startTabs(tabs) {
   showTabFromAddress();
 }
 
-// --- Handy: Reiter im Seitenmenü ---------------------------------------------------
+// --- Reiter-Leiste links: ein- und ausklappen, auf dem Handy als Menü --------------
 
-// Auf schmalen Bildschirmen (unter 40rem, style.css) stehen die Reiter nicht oben, sondern in
-// einem Menü, das von links hereinkommt. Der Knopf ☰ links in der Leiste öffnet es; ein Klick auf
-// einen Reiter öffnet ihn und schließt das Menü, ebenso ein Klick daneben oder Escape.
-// Es sind dieselben Links wie in der Reiterleiste – auf breiten Bildschirmen ist der Knopf weg.
-// Die Leiste oben (☰, Logo, Glocke, Foto) bleibt dabei sichtbar und bedienbar: Menü und
-// Abdunklung beginnen erst unter ihr.
+// Ein Knopf ☰ (drei Holzlatten) links oben tut je nach Breite zweierlei:
+// - Breite Bildschirme: Die Reiter-Leiste steht immer links (style.css). Der Knopf schaltet sie
+//   zwischen ausgeklappt (Piktogramm und Name) und kompakt (nur Piktogramm) um. Kompakt klappt
+//   sie beim Darüberfahren mit der Maus vorübergehend auf (nur CSS, style.css). Die Wahl bleibt im Browser gespeichert (SIDEBAR_KEY); das Skript im <head> von
+//   index.html setzt sie schon vor dem ersten Zeichnen (Klasse sidebar-compact auf <html>).
+// - Handy (unter 40rem): Die Leiste ist versteckt und kommt als Menü von links herein, immer mit
+//   Namen. Ein Klick auf einen Reiter öffnet ihn und schließt das Menü, ebenso ein Klick daneben
+//   oder Escape. Die Leiste oben (☰, Logo, Glocke, Foto) bleibt dabei sichtbar und bedienbar:
+//   Menü und Abdunklung beginnen erst unter ihr.
+const SIDEBAR_KEY = "timbertalk.sidebar";
+
 function sideMenu() {
   const icon = slatsIcon();
   nav.id = "tabs-menu";
-  const button = el(
-    "button",
-    { type: "button", class: "nav-toggle", "aria-label": "Menü", "aria-expanded": "false", "aria-controls": "tabs-menu" },
-    icon,
-  );
+  const button = el("button", { type: "button", class: "nav-toggle", "aria-controls": "tabs-menu" }, icon);
+  const wide = matchMedia("(min-width: 40.01rem)");
+  const root = document.documentElement;
+  const isCompact = () => root.classList.contains("sidebar-compact");
   const backdrop = el("div", { class: "nav-backdrop", hidden: true });
   header.prepend(button);
   document.body.append(backdrop);
@@ -194,13 +200,43 @@ function sideMenu() {
     nav.style.top = top;
     backdrop.style.top = top;
     document.body.classList.toggle("nav-open", open);
-    button.setAttribute("aria-expanded", String(open));
     backdrop.hidden = !open;
+    showState();
     if (open) {
       (nav.querySelector("[aria-current=page]") ?? nav.querySelector("a"))?.focus();
     }
   }
-  button.addEventListener("click", () => setOpen(!isOpen()));
+
+  function setCompact(compact) {
+    root.classList.toggle("sidebar-compact", compact);
+    try {
+      if (compact) {
+        localStorage.setItem(SIDEBAR_KEY, "compact");
+      } else {
+        localStorage.removeItem(SIDEBAR_KEY);
+      }
+    } catch {
+      // Merken geht nicht (z. B. privates Fenster) – dann eben nicht.
+    }
+    showState();
+  }
+
+  // Name und Zustand des Knopfs passend zur Breite.
+  function showState() {
+    if (wide.matches) {
+      button.setAttribute("aria-label", isCompact() ? "Seitenleiste vergrößern" : "Seitenleiste verkleinern");
+      button.setAttribute("aria-expanded", String(!isCompact()));
+    } else {
+      button.setAttribute("aria-label", "Menü");
+      button.setAttribute("aria-expanded", String(isOpen()));
+    }
+    button.title = button.getAttribute("aria-label");
+  }
+
+  button.addEventListener("click", () => (wide.matches ? setCompact(!isCompact()) : setOpen(!isOpen())));
+  // Wird das Fenster breit, während das Handy-Menü offen ist, schließt es.
+  wide.addEventListener("change", () => (isOpen() ? setOpen(false) : showState()));
+  showState();
   backdrop.addEventListener("click", () => setOpen(false));
   nav.addEventListener("click", (event) => {
     if (event.target.closest("a")) {

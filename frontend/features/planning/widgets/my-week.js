@@ -3,6 +3,7 @@
 
 import { getJson } from "../../../shared/api.js";
 import { el } from "../../../shared/dom.js";
+import { addressLink } from "../../../shared/maps.js";
 import { currentAccount } from "../../../shared/session.js";
 
 export const title = "Meine nächsten Termine";
@@ -30,15 +31,19 @@ export async function render(container) {
       ...entries.map((entry) => {
         const days = entry.start_date === entry.end_date ? label(entry.start_date) : `${label(entry.start_date)} – ${label(entry.end_date)}`;
         const time = entry.start_time ? ` · ${entry.start_time.slice(0, 5)}–${entry.end_time.slice(0, 5)}` : "";
-        const details = [entry.location, ...entry.people.filter((p) => p.id !== currentAccount().id).map((p) => p.display_name)]
-          .filter(Boolean)
-          .join(" · ");
+        // Der Ort als Link zur Route in Google Maps (shared/maps.js), dahinter die Kollegen.
+        const colleagues = entry.people.filter((p) => p.id !== currentAccount().id).map((p) => p.display_name);
+        const details = [
+          ...(entry.location ? [addressLink(entry.location)] : []),
+          ...(entry.location && colleagues.length ? [" · "] : []),
+          colleagues.join(" · "),
+        ];
         return el(
           "li",
           {},
           el("strong", {}, entry.title),
           el("small", {}, `${days}${time}`),
-          ...(details ? [el("small", {}, details)] : []),
+          ...(entry.location || colleagues.length ? [el("small", {}, ...details)] : []),
         );
       }),
     ),

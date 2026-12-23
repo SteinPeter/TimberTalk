@@ -10,6 +10,8 @@
 // Sonst muss er nichts tun: watchTables() (aufgerufen in app.js) achtet auf neue Tabellen und
 // Zeilen von selbst. Für Stufe 3 schreibt die Datei den Spaltennamen in data-label jeder Zelle;
 // ein <th> kann mit eigenem data-label einen anderen Namen vorgeben. Aussehen: style.css.
+// Ausnahme: Eine Tabelle mit data-scroll="x" ist absichtlich breiter und scrollt seitlich (z. B.
+// der Kalender, der endlos durch die Tage scrollt) – sie lässt diese Datei in Ruhe.
 
 const TIGHT = "table-tight";
 const STACKED = "table-stacked";
@@ -67,7 +69,7 @@ function fits(table) {
 
 function fit(table) {
   const place = table.parentElement;
-  if (!place || !table.isConnected) {
+  if (!place || !table.isConnected || table.dataset.scroll === "x") {
     return;
   }
   // Zurück auf „normal“, dann Stufe für Stufe.

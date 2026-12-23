@@ -1,0 +1,3 @@
+| Datum | Modell | Aufgabe |
+| --- | --- | --- |
+| 2026-12-01 | Claude Opus 5.5 (Claude Code) | Zweite Review-Runde zu PR #11: `main` (e87f4b4) lokal in `feat/customers` zusammengeführt; Kundennummern nie zweimal (`sqlite_autoincrement`, `_next_customer_id()` über die Kundennummern der Projekte aus `projects.service`); E-Mail beim Bearbeiten nur bei Änderung geprüft, Hinweis für alte ungültige Adressen im Reiter; Meldung außerhalb des `<label>` (Screenreader); strengeres E-Mail-Muster in Reiter und Backend; 17 neue Testfälle (F2 jetzt 128, gesamt 450), 61 Browser-Prüfungen im Headless-Edge (Wegwerf-Datenbank); Steckbrief (D3, D12, D13, neu D14) und Handbuch-Kapitel angepasst; D11 und Dialog-Aussehen nur als Vorschlag |
