@@ -10,12 +10,26 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from timbertalk.features.customers import service as customers
+from timbertalk.features.customers.models import CustomerInput
 from timbertalk.features.materials import service, tools
 from timbertalk.features.materials.models import CompanyIn
 from timbertalk.features.planning import service as planning
 from timbertalk.features.planning.models import ResourceIn
+from timbertalk.features.projects import service as projects
 
 DAY = date(2026, 12, 3)
+# Die Nummern der beiden Projekte, die jeder Test vorfindet (F3 zählt je Geschäftsjahr hoch).
+CARPORT, GAUBE = 20260001, 20260002
+
+
+@pytest.fixture(autouse=True)
+def two_projects(session: Session) -> None:
+    """Gebucht wird nur auf Projekte, die es gibt: zwei Projekte der Familie Berger."""
+    data = CustomerInput(first_name="Familie", last_name="Berger")
+    customer = customers.create_customer(session, data)
+    for name in ("Carport", "Dachgaube"):
+        projects.create_project(session, customer_id=customer.id, name=name, today=DAY)
 
 
 @pytest.fixture
@@ -148,22 +162,22 @@ def test_stundensatz_anlegen_aendern_und_loeschen(session: Session) -> None:
 
 
 def test_material_buchen_haelt_den_preis_vom_buchungstag_fest(session: Session, holz) -> None:
-    booking = service.book_material(session, 12, holz.id, Decimal("2.5"), date(2026, 11, 30))
+    booking = service.book_material(session, CARPORT, holz.id, Decimal("2.5"), date(2026, 11, 30))
     assert booking.unit_price == Decimal("450.00")  # der Preis vom 30.11., nicht der neuere
     service.add_price(session, holz.id, Decimal("999"), date(2027, 1, 1))
-    costs = service.project_costs(session, 12)
+    costs = service.project_costs(session, CARPORT)
     assert costs.material == Decimal("1125.00")
 
 
 def test_material_ohne_preis_am_tag_wird_abgelehnt(session: Session, holz) -> None:
     with pytest.raises(ValueError, match="keinen Preis"):
-        service.book_material(session, 12, holz.id, Decimal("1"), date(2025, 1, 1))
+        service.book_material(session, CARPORT, holz.id, Decimal("1"), date(2025, 1, 1))
 
 
 @pytest.mark.parametrize("quantity", ["0", "-1"])
 def test_menge_muss_positiv_sein(session: Session, holz, quantity: str) -> None:
     with pytest.raises(ValueError, match="Menge"):
-        service.book_material(session, 12, holz.id, Decimal(quantity), DAY)
+        service.book_material(session, CARPORT, holz.id, Decimal(quantity), DAY)
 
 
 HUGE_NUMBERS = ["Infinity", "-Infinity", "NaN", "1e1000", "1000000.01"]
@@ -175,7 +189,7 @@ def test_unendliche_und_riesige_zahlen_werden_ueberall_abgelehnt(
 ) -> None:
     number = Decimal(value)
     with pytest.raises(ValueError, match="Zahl zwischen 0 und"):
-        service.book_material(session, 12, holz.id, number, DAY)
+        service.book_material(session, CARPORT, holz.id, number, DAY)
     with pytest.raises(ValueError, match="Zahl zwischen 0 und"):
         service.add_price(session, holz.id, number, date(2027, 1, 1))
     with pytest.raises(ValueError, match="Zahl zwischen 0 und"):
@@ -186,34 +200,34 @@ def test_unendliche_und_riesige_zahlen_werden_ueberall_abgelehnt(
         service.save_company(session, CompanyIn(vat_rate=number))
     set_travel_rate(session)
     with pytest.raises(ValueError, match="Zahl zwischen 0 und"):
-        service.book_travel(session, 12, number, DAY)
+        service.book_travel(session, CARPORT, number, DAY)
     # Es wurde nichts gespeichert, die Kosten des Projekts lassen sich weiter berechnen.
-    assert service.list_bookings(session, 12) == []
-    assert service.project_costs(session, 12).total_net == Decimal("0")
+    assert service.list_bookings(session, CARPORT) == []
+    assert service.project_costs(session, CARPORT).total_net == Decimal("0")
 
 
 def test_die_obergrenze_selbst_ist_erlaubt(session: Session) -> None:
     set_travel_rate(session)
-    service.book_travel(session, 12, service.MAX_AMOUNT, DAY)
-    assert service.project_costs(session, 12).travel == Decimal("500000.00")
+    service.book_travel(session, CARPORT, service.MAX_AMOUNT, DAY)
+    assert service.project_costs(session, CARPORT).travel == Decimal("500000.00")
 
 
 def test_fahrt_braucht_ein_fahrzeug_mit_kilometersatz(session: Session) -> None:
     with pytest.raises(ValueError, match="Fahrzeug mit Kilometersatz"):
-        service.book_travel(session, 12, Decimal("40"), DAY)
+        service.book_travel(session, CARPORT, Decimal("40"), DAY)
     ohne_satz = planning.create_resource(session, ResourceIn(name="Bus", category="vehicle"))
     with pytest.raises(ValueError, match="kein Kilometersatz"):
-        service.book_travel(session, 12, Decimal("40"), DAY, ohne_satz.id)
+        service.book_travel(session, CARPORT, Decimal("40"), DAY, ohne_satz.id)
 
 
 def test_fahrt_rechnet_mit_dem_satz_des_fahrzeugs(session: Session) -> None:
     transporter = set_travel_rate(session, "0.50", "Transporter")
     pritsche = set_travel_rate(session, "0.80", "Pritsche")
     with pytest.raises(ValueError, match="welchem Fahrzeug"):
-        service.book_travel(session, 12, Decimal("10"), DAY)  # zwei Fahrzeuge: welches?
-    service.book_travel(session, 12, Decimal("10"), DAY, transporter)  # 5.00
-    service.book_travel(session, 12, Decimal("10"), DAY, pritsche)  # 8.00
-    assert [(b.description, b.amount) for b in service.list_bookings(session, 12)] == [
+        service.book_travel(session, CARPORT, Decimal("10"), DAY)  # zwei Fahrzeuge: welches?
+    service.book_travel(session, CARPORT, Decimal("10"), DAY, transporter)  # 5.00
+    service.book_travel(session, CARPORT, Decimal("10"), DAY, pritsche)  # 8.00
+    assert [(b.description, b.amount) for b in service.list_bookings(session, CARPORT)] == [
         ("Fahrt (Transporter)", Decimal("5.00")),
         ("Fahrt (Pritsche)", Decimal("8.00")),
     ]
@@ -221,9 +235,9 @@ def test_fahrt_rechnet_mit_dem_satz_des_fahrzeugs(session: Session) -> None:
 
 def test_fahrt_rechnet_km_mal_satz(session: Session) -> None:
     set_travel_rate(session, "0.55")
-    booking = service.book_travel(session, 12, Decimal("40"), DAY)
+    booking = service.book_travel(session, CARPORT, Decimal("40"), DAY)
     assert booking.unit == "km"
-    assert service.project_costs(session, 12).travel == Decimal("22.00")
+    assert service.project_costs(session, CARPORT).travel == Decimal("22.00")
 
 
 def test_geld_bleibt_decimal_und_summiert_ohne_rundungsfehler(session: Session) -> None:
@@ -231,38 +245,71 @@ def test_geld_bleibt_decimal_und_summiert_ohne_rundungsfehler(session: Session) 
     material = service.create_material(session, "Nägel", "Kleinteile", "Stk")
     service.add_price(session, material.id, Decimal("0.10"), date(2026, 1, 1))
     for _ in range(3):
-        service.book_material(session, 1, material.id, Decimal("2"), DAY)
-    costs = service.project_costs(session, 1)
+        service.book_material(session, CARPORT, material.id, Decimal("2"), DAY)
+    costs = service.project_costs(session, CARPORT)
     assert costs.material == Decimal("0.60")
     assert isinstance(costs.material, Decimal)
 
 
 def test_kosten_zaehlen_je_projekt_und_nur_bestaetigtes(session: Session, holz) -> None:
     set_travel_rate(session)
-    service.book_material(session, 12, holz.id, Decimal("2"), DAY)  # 960.00
-    service.book_travel(session, 12, Decimal("40"), DAY)  # 20.00
-    service.book_material(session, 13, holz.id, Decimal("1"), DAY)  # anderes Projekt
-    service.book_travel_draft(session, 12, Decimal("100"), DAY)  # Entwurf: zählt noch nicht
+    service.book_material(session, CARPORT, holz.id, Decimal("2"), DAY)  # 960.00
+    service.book_travel(session, CARPORT, Decimal("40"), DAY)  # 20.00
+    service.book_material(session, GAUBE, holz.id, Decimal("1"), DAY)  # anderes Projekt
+    service.book_travel_draft(session, CARPORT, Decimal("100"), DAY)  # Entwurf: zählt noch nicht
 
-    costs = service.project_costs(session, 12)
+    costs = service.project_costs(session, CARPORT)
     assert (costs.material, costs.travel, costs.total_net) == (
         Decimal("960.00"),
         Decimal("20.00"),
         Decimal("980.00"),
     )
-    assert service.project_costs(session, 99).total_net == Decimal("0.00")
+    assert service.project_costs(session, GAUBE).material == Decimal("480.00")
 
 
 def test_buchungsliste_zeigt_beschreibung_betrag_und_status(session: Session, holz) -> None:
     set_travel_rate(session)
-    service.book_material(session, 12, holz.id, Decimal("2"), DAY)
-    service.book_travel_draft(session, 12, Decimal("40"), DAY)
-    liste = service.list_bookings(session, 12)
+    service.book_material(session, CARPORT, holz.id, Decimal("2"), DAY)
+    service.book_travel_draft(session, CARPORT, Decimal("40"), DAY)
+    liste = service.list_bookings(session, CARPORT)
     assert [(b.description, b.amount, b.status) for b in liste] == [
         ("Konstruktionsvollholz C24", Decimal("960.00"), "confirmed"),
         ("Fahrt (Transporter)", Decimal("20.00"), "draft"),
     ]
-    assert service.list_bookings(session, 99) == []
+    assert service.list_bookings(session, GAUBE) == []
+
+
+# --- Projekt prüfen (F3) ------------------------------------------------------------
+
+
+def test_unbekanntes_projekt_wird_ueberall_abgelehnt(session: Session, holz) -> None:
+    set_travel_rate(session)
+    position = [{"material_id": holz.id, "menge": "1", "einheit": "m³"}]
+    for call in (
+        lambda: service.book_material(session, 99, holz.id, Decimal("1"), DAY),
+        lambda: service.book_travel(session, 99, Decimal("40"), DAY),
+        lambda: service.book_material_draft(session, 99, position, DAY),
+        lambda: service.book_travel_draft(session, 99, Decimal("40"), DAY),
+        lambda: service.list_bookings(session, 99),
+        lambda: service.project_costs(session, 99),
+    ):
+        with pytest.raises(LookupError, match="Projekt 99 gibt es nicht"):
+            call()
+
+
+def test_archiviertes_projekt_ist_lesbar_aber_nicht_mehr_buchbar(session: Session, holz) -> None:
+    service.book_material(session, CARPORT, holz.id, Decimal("1"), DAY)
+    projects.archive_project(session, CARPORT)
+    with pytest.raises(ValueError, match="archiviert"):
+        service.book_material(session, CARPORT, holz.id, Decimal("1"), DAY)
+    assert service.project_costs(session, CARPORT).material == Decimal("480.00")
+
+
+def test_api_unbekanntes_projekt_ist_404(client: TestClient) -> None:
+    for path in ("bookings?project_id=99", "projects/99/costs"):
+        response = client.get(f"/api/materials/{path}")
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Projekt 99 gibt es nicht."
 
 
 # --- Entwurf (S-05) ----------------------------------------------------------------
@@ -273,21 +320,21 @@ def test_material_als_entwurf_buchen_und_bestaetigen(session: Session, holz) -> 
         {"material_id": holz.id, "menge": Decimal("2"), "einheit": "m³", "design_id": 7},
         {"material_id": holz.id, "menge": Decimal("1"), "einheit": "m³"},
     ]
-    draft_id = service.book_material_draft(session, 12, positions, DAY)
+    draft_id = service.book_material_draft(session, CARPORT, positions, DAY)
 
-    assert service.project_costs(session, 12).material == Decimal("0.00")  # noch Entwurf
-    assert {b.status for b in service.list_bookings(session, 12)} == {"draft"}
+    assert service.project_costs(session, CARPORT).material == Decimal("0.00")  # noch Entwurf
+    assert {b.status for b in service.list_bookings(session, CARPORT)} == {"draft"}
 
     service.confirm_draft(session, draft_id)
-    assert service.project_costs(session, 12).material == Decimal("1440.00")
+    assert service.project_costs(session, CARPORT).material == Decimal("1440.00")
     with pytest.raises(LookupError):
         service.confirm_draft(session, 99)
 
 
 def test_entwuerfe_bekommen_fortlaufende_nummern(session: Session, holz) -> None:
     position = [{"material_id": holz.id, "menge": "1", "einheit": "m³"}]
-    first = service.book_material_draft(session, 12, position, DAY)
-    second = service.book_material_draft(session, 12, position, DAY)
+    first = service.book_material_draft(session, CARPORT, position, DAY)
+    second = service.book_material_draft(session, CARPORT, position, DAY)
     assert (first, second) == (1, 2)
 
 
@@ -297,8 +344,8 @@ def test_entwurf_bucht_alles_oder_nichts(session: Session, holz) -> None:
         {"material_id": 99, "menge": "1", "einheit": "m³"},  # gibt es nicht
     ]
     with pytest.raises(LookupError):
-        service.book_material_draft(session, 12, positions, DAY)
-    assert service.list_bookings(session, 12) == []
+        service.book_material_draft(session, CARPORT, positions, DAY)
+    assert service.list_bookings(session, CARPORT) == []
 
 
 @pytest.mark.parametrize(
@@ -313,13 +360,13 @@ def test_entwurf_mit_unpassender_position_wird_abgelehnt(
     session: Session, holz, position: dict
 ) -> None:
     with pytest.raises(ValueError):
-        service.book_material_draft(session, 12, [position], DAY)
-    assert service.list_bookings(session, 12) == []
+        service.book_material_draft(session, CARPORT, [position], DAY)
+    assert service.list_bookings(session, CARPORT) == []
 
 
 def test_entwurf_ohne_positionen_wird_abgelehnt(session: Session) -> None:
     with pytest.raises(ValueError):
-        service.book_material_draft(session, 12, [])
+        service.book_material_draft(session, CARPORT, [])
 
 
 # --- Endpunkte ---------------------------------------------------------------------
@@ -398,7 +445,7 @@ def test_api_buchen_und_gesamtkosten(client: TestClient) -> None:
     material = client.post(
         "/api/materials/bookings/material",
         json={
-            "project_id": 12,
+            "project_id": CARPORT,
             "material_id": material_id,
             "quantity": "4",
             "booking_date": "2026-12-03",
@@ -406,16 +453,16 @@ def test_api_buchen_und_gesamtkosten(client: TestClient) -> None:
     )
     travel = client.post(
         "/api/materials/bookings/travel",
-        json={"project_id": 12, "km": "40", "booking_date": "2026-12-03"},
+        json={"project_id": CARPORT, "km": "40", "booking_date": "2026-12-03"},
     )
     assert (material.status_code, travel.status_code) == (201, 201)
 
-    liste = client.get("/api/materials/bookings", params={"project_id": 12}).json()
+    liste = client.get("/api/materials/bookings", params={"project_id": CARPORT}).json()
     assert [(b["description"], b["amount"]) for b in liste] == [
         ("Brett", "50.00"),
         ("Fahrt (Transporter)", "20.00"),
     ]
-    assert client.get("/api/materials/projects/12/costs").json() == {
+    assert client.get(f"/api/materials/projects/{CARPORT}/costs").json() == {
         "hours": "0.00",
         "material": "50.00",
         "travel": "20.00",
@@ -433,11 +480,11 @@ def test_api_riesige_strecke_wird_abgelehnt_und_das_projekt_bleibt_benutzbar(
     client.put(f"/api/planning/resources/{vehicle_id}/rate", json={"rate_per_km": "0.50"})
     response = client.post(
         "/api/materials/bookings/travel",
-        json={"project_id": 12, "km": km, "booking_date": "2026-12-03"},
+        json={"project_id": CARPORT, "km": km, "booking_date": "2026-12-03"},
     )
     assert response.status_code == 422
-    assert client.get("/api/materials/bookings", params={"project_id": 12}).status_code == 200
-    assert client.get("/api/materials/projects/12/costs").status_code == 200
+    assert client.get("/api/materials/bookings", params={"project_id": CARPORT}).status_code == 200
+    assert client.get(f"/api/materials/projects/{CARPORT}/costs").status_code == 200
 
 
 def test_api_buchung_ohne_preis_wird_abgelehnt(client: TestClient) -> None:
@@ -447,7 +494,7 @@ def test_api_buchung_ohne_preis_wird_abgelehnt(client: TestClient) -> None:
     response = client.post(
         "/api/materials/bookings/material",
         json={
-            "project_id": 12,
+            "project_id": CARPORT,
             "material_id": material_id,
             "quantity": "1",
             "booking_date": "2026-12-03",
@@ -465,8 +512,8 @@ def seed_example_data(session: Session) -> None:
     material = service.create_material(session, "Konstruktionsvollholz C24", "Bauholz", "m³")
     service.add_price(session, material.id, Decimal("450.00"), date(2026, 1, 1))
     set_travel_rate(session, "0.50")
-    service.book_material(session, 12, material.id, Decimal("2"), date(2026, 12, 1))  # 900.00
-    service.book_travel(session, 12, Decimal("10"), date(2026, 12, 1))  # 5.00
+    service.book_material(session, CARPORT, material.id, Decimal("2"), date(2026, 12, 1))  # 900.00
+    service.book_travel(session, CARPORT, Decimal("10"), date(2026, 12, 1))  # 5.00
 
 
 def contains(expected, actual) -> bool:
@@ -524,16 +571,16 @@ def test_gebuchter_entwurf_aus_dem_werkzeug_zaehlt_erst_nach_der_bestaetigung(
     seed_example_data(session)
     args = tools.TOOLS["fahrt_buchen"].beispiel["args"]
     result = tools.call_tool(session, "fahrt_buchen", args)
-    before = tools.call_tool(session, "projekt_kosten", {"projekt_id": 12})
+    before = tools.call_tool(session, "projekt_kosten", {"projekt_id": CARPORT})
     service.confirm_draft(session, result["entwurf_id"])
-    after = tools.call_tool(session, "projekt_kosten", {"projekt_id": 12})
+    after = tools.call_tool(session, "projekt_kosten", {"projekt_id": CARPORT})
     assert before["daten"]["fahrten"] == "5.00"
     assert after["daten"]["fahrten"] == "25.00"  # 5.00 + 40 km * 0.50
 
 
 def test_werkzeug_fragt_nach_statt_zu_raten(session: Session) -> None:
     seed_example_data(session)
-    fehlt = tools.call_tool(session, "fahrt_buchen", {"projekt_id": 12, "datum": "2026-12-03"})
+    fehlt = tools.call_tool(session, "fahrt_buchen", {"projekt_id": CARPORT, "datum": "2026-12-03"})
     assert fehlt["status"] == "rueckfrage"
     assert fehlt["rueckfrage"]["feld"] == "km"
 
@@ -541,21 +588,61 @@ def test_werkzeug_fragt_nach_statt_zu_raten(session: Session) -> None:
         session,
         "material_buchen",
         {
-            "projekt_id": 12,
+            "projekt_id": CARPORT,
             "datum": "2026-12-03",
             "positionen": [{"material_id": 99, "menge": "1", "einheit": "m³"}],
         },
     )
     assert unbekannt["status"] == "rueckfrage"
     assert unbekannt["rueckfrage"]["optionen"][0]["name"] == "Konstruktionsvollholz C24"
-    assert service.list_bookings(session, 12)[-1].status == "confirmed"  # nichts dazugebucht
+    assert service.list_bookings(session, CARPORT)[-1].status == "confirmed"  # nichts dazugebucht
+
+
+def test_werkzeug_fragt_bei_unbekanntem_projekt_nach(session: Session) -> None:
+    seed_example_data(session)
+    for name, tool in tools.TOOLS.items():
+        if "projekt_id" not in tool.schema_ein["properties"]:
+            continue
+        result = tools.call_tool(session, name, tool.beispiel["args"] | {"projekt_id": 99})
+        assert result["status"] == "rueckfrage", result
+        assert result["rueckfrage"]["feld"] == "projekt_id"
+        assert result["rueckfrage"]["optionen"][-1] == {
+            "projekt_id": CARPORT,
+            "name": "Carport",
+            "kunde": "Familie Berger",
+        }
+
+
+@pytest.mark.parametrize(
+    ("change", "feld"),
+    [
+        ({"projekt_id": True}, "„projekt_id“"),
+        ({"positionen": [{"material_id": 1, "menge": 2.5, "einheit": "m³"}]}, "[0].menge“"),
+        ({"positionen": [{"material_id": 1, "einheit": "m³"}]}, "[0].menge“ fehlt"),
+        ({"positionen": [{"material_id": 1, "menge": "1", "einheit": "m³", "x": 1}]}, "[0].x“"),
+    ],
+)
+def test_werkzeug_nennt_bei_schemaverstoss_das_feld(
+    session: Session, change: dict, feld: str
+) -> None:
+    seed_example_data(session)
+    args = tools.TOOLS["material_buchen"].beispiel["args"] | change
+    result = tools.call_tool(session, "material_buchen", args)
+    assert result["fehler"]["code"] == "ungueltig", result
+    assert feld in result["fehler"]["meldung"]
+
+
+def test_werkzeug_freiwillige_angabe_null_gilt_als_nicht_gemacht(session: Session) -> None:
+    seed_example_data(session)
+    args = tools.TOOLS["fahrt_buchen"].beispiel["args"] | {"fahrzeug_id": None}
+    assert tools.call_tool(session, "fahrt_buchen", args)["status"] == "ok"
 
 
 def test_werkzeug_meldet_fehler_mit_code(session: Session) -> None:
     seed_example_data(session)
     assert tools.call_tool(session, "gibt_es_nicht", {})["fehler"]["code"] == "unbekannt"
     kein_datum = tools.call_tool(
-        session, "fahrt_buchen", {"projekt_id": 12, "datum": "morgen", "km": "40"}
+        session, "fahrt_buchen", {"projekt_id": CARPORT, "datum": "morgen", "km": "40"}
     )
     assert kein_datum["status"] == "fehler"
     assert kein_datum["fehler"]["code"] == "ungueltig"
@@ -565,12 +652,12 @@ def test_werkzeug_meldet_fehler_mit_code(session: Session) -> None:
 @pytest.mark.parametrize(
     ("name", "args"),
     [
-        ("fahrt_buchen", {"projekt_id": 12, "datum": "2026-12-03", "km": "NaN"}),
-        ("fahrt_buchen", {"projekt_id": 12, "datum": "2026-12-03", "km": "Infinity"}),
-        ("fahrt_buchen", {"projekt_id": 12, "datum": "2026-12-03", "km": "1e1000"}),
-        ("fahrt_buchen", {"projekt_id": "12", "datum": "2026-12-03", "km": "40"}),
-        ("fahrt_buchen", {"projekt_id": 12, "datum": "2026-12-03", "km": "40", "notiz": "x"}),
-        ("material_buchen", {"projekt_id": 12, "datum": "2026-12-03", "positionen": ["x"]}),
+        ("fahrt_buchen", {"projekt_id": CARPORT, "datum": "2026-12-03", "km": "NaN"}),
+        ("fahrt_buchen", {"projekt_id": CARPORT, "datum": "2026-12-03", "km": "Infinity"}),
+        ("fahrt_buchen", {"projekt_id": CARPORT, "datum": "2026-12-03", "km": "1e1000"}),
+        ("fahrt_buchen", {"projekt_id": "20260001", "datum": "2026-12-03", "km": "40"}),
+        ("fahrt_buchen", {"projekt_id": CARPORT, "datum": "2026-12-03", "km": "40", "notiz": "x"}),
+        ("material_buchen", {"projekt_id": CARPORT, "datum": "2026-12-03", "positionen": ["x"]}),
         ("projekt_kosten", {"projekt_id": "zwölf"}),
     ],
 )
@@ -582,8 +669,8 @@ def test_werkzeug_antwortet_auf_falsche_eingaben_statt_abzustuerzen(
     assert result["status"] == "fehler", result
     assert result["fehler"]["code"] == "ungueltig"
     # Nichts Halbes ist liegen geblieben: Buchungsliste und Kosten funktionieren weiter.
-    service.list_bookings(session, 12)
-    assert tools.call_tool(session, "projekt_kosten", {"projekt_id": 12})["status"] == "ok"
+    service.list_bookings(session, CARPORT)
+    assert tools.call_tool(session, "projekt_kosten", {"projekt_id": CARPORT})["status"] == "ok"
 
 
 def test_doppelter_werkzeugname_bricht_ab() -> None:
@@ -625,7 +712,7 @@ def test_geselle_bucht_material_sieht_aber_keine_preise(
     gebucht = geselle.post(
         "/api/materials/bookings/material",
         json={
-            "project_id": 12,
+            "project_id": CARPORT,
             "material_id": material_id,
             "quantity": "4",
             "booking_date": "2026-12-03",
@@ -635,11 +722,11 @@ def test_geselle_bucht_material_sieht_aber_keine_preise(
     assert gebucht.json()["unit_price"] is None
     assert gebucht.json()["amount"] is None
 
-    liste = geselle.get("/api/materials/bookings", params={"project_id": 12}).json()
+    liste = geselle.get("/api/materials/bookings", params={"project_id": CARPORT}).json()
     assert [(b["description"], b["quantity"], b["amount"]) for b in liste] == [("Brett", "4", None)]
     # Der Admin sieht dieselbe Buchung mit Betrag.
     assert (
-        client.get("/api/materials/bookings", params={"project_id": 12}).json()[0]["amount"]
+        client.get("/api/materials/bookings", params={"project_id": CARPORT}).json()[0]["amount"]
         == "50.00"
     )
 
@@ -647,7 +734,7 @@ def test_geselle_bucht_material_sieht_aber_keine_preise(
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        ("GET", "/api/materials/projects/12/costs"),
+        ("GET", f"/api/materials/projects/{CARPORT}/costs"),
         ("GET", "/api/materials/company"),
         ("GET", "/api/materials/hourly-rates"),
         ("GET", "/api/materials/items/1/prices"),
@@ -671,7 +758,7 @@ def test_verwaltung_aendert_preise_meister_sieht_sie_nur(
     meister = client_as("master")
     verwaltung = client_as("office")
 
-    assert meister.get("/api/materials/projects/12/costs").status_code == 200
+    assert meister.get(f"/api/materials/projects/{CARPORT}/costs").status_code == 200
     assert meister.post(f"/api/materials/items/{material_id}/prices", json=preis).status_code == 403
     assert (
         verwaltung.post(f"/api/materials/items/{material_id}/prices", json=preis).status_code == 201
@@ -681,7 +768,7 @@ def test_verwaltung_aendert_preise_meister_sieht_sie_nur(
 def test_werkzeug_fragt_bei_mehreren_fahrzeugen_nach(session: Session) -> None:
     set_travel_rate(session, "0.50", "Transporter")
     pritsche = set_travel_rate(session, "0.80", "Pritsche")
-    args = {"projekt_id": 12, "datum": "2026-12-03", "km": "10"}
+    args = {"projekt_id": CARPORT, "datum": "2026-12-03", "km": "10"}
     frage = tools.call_tool(session, "fahrt_buchen", args)
     assert frage["rueckfrage"]["feld"] == "fahrzeug_id"
     assert [o["name"] for o in frage["rueckfrage"]["optionen"]] == ["Pritsche", "Transporter"]

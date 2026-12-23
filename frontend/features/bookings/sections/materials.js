@@ -34,11 +34,13 @@ export function render(container) {
   const travelMessage = messageBox();
 
   // --- Projekt wählen ---
-  const projectInput = el("input", { type: "number", min: "1", step: "1", inputmode: "numeric" });
-  const projectField = field(
-    "Projektnummer",
-    projectInput,
-    "Die Nummer des Projekts, auf das gebucht wird.",
+  // Zur Auswahl stehen alle Projekte aus F3, die nicht archiviert sind.
+  const projectSelect = el("select", {});
+  const projectField = field("Projekt", projectSelect);
+  const projectsEmpty = el(
+    "p",
+    { class: "empty", hidden: true },
+    "Es gibt noch kein Projekt. Anlegen kann man es im Reiter „Projekte“.",
   );
 
   // --- Kosten ---
@@ -149,6 +151,7 @@ export function render(container) {
       "section",
       { class: "materials-section" },
       projectField,
+      projectsEmpty,
       message,
       work,
     ),
@@ -237,6 +240,35 @@ export function render(container) {
     }
   }
 
+  // Die Auswahl der Projekte. Das gewählte Projekt bleibt gewählt, solange es noch dabei ist.
+  async function loadProjects() {
+    let projects;
+    try {
+      projects = await getJson("/api/projects");
+    } catch (error) {
+      message.show(error.message, true);
+      return;
+    }
+    projectField.hidden = projects.length === 0;
+    projectsEmpty.hidden = projects.length > 0;
+    projectSelect.replaceChildren(
+      el("option", { value: "" }, "Bitte Projekt wählen …"),
+      ...projects.map((project) =>
+        el(
+          "option",
+          { value: String(project.id) },
+          `${project.name} – ${project.customer_name} (Nr. ${project.id})`,
+        ),
+      ),
+    );
+    const stillThere = projects.some((project) => project.id === projectId);
+    projectSelect.value = stillThere ? String(projectId) : "";
+    if (!stillThere && projectId !== null) {
+      projectId = null;
+      await loadProject();
+    }
+  }
+
   // Fahrzeuge aus dem Kalender (F8). Wer Preise sehen darf, sieht den Satz je km dabei.
   async function loadVehicles() {
     try {
@@ -279,10 +311,16 @@ export function render(container) {
 
   // --- Bedienen ---
 
-  projectInput.addEventListener("change", () => {
-    const number = Number.parseInt(projectInput.value, 10);
-    projectId = Number.isInteger(number) && number >= 1 ? number : null;
+  projectSelect.addEventListener("change", () => {
+    projectId = projectSelect.value ? Number(projectSelect.value) : null;
     loadProject();
+  });
+  // app.js baut jeden Reiter nur einmal auf. Damit neue Projekte in der Auswahl erscheinen, wird
+  // sie bei jeder Rückkehr zu „Buchungen“ neu geladen.
+  window.addEventListener("hashchange", () => {
+    if (window.location.hash === "#bookings") {
+      loadProjects();
+    }
   });
   materialSelect.addEventListener("change", showPriceHint);
   materialQuantity.addEventListener("input", updateButtons);
@@ -329,5 +367,5 @@ export function render(container) {
     }
   });
 
-  return Promise.all([loadMaterials(), loadVehicles()]);
+  return Promise.all([loadProjects(), loadMaterials(), loadVehicles()]);
 }

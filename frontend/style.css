@@ -841,9 +841,9 @@ h1 {
   font-size: 1rem;
 }
 
-/* Das Feld für die Projektnummer steht direkt im Abschnitt und braucht nicht die ganze Breite. */
+/* Die Projektauswahl steht direkt im Abschnitt und braucht nicht die ganze Breite. */
 .materials-section > .form-field {
-  max-width: 16rem;
+  max-width: 30rem;
 }
 
 /* Die Dateiauswahl braucht keinen Rahmen und keine volle Breite. */

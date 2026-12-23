@@ -29,21 +29,23 @@ Im Meeting wird genau das vorgeführt:
 5. **Werkzeuge (S-14, S-09):** `material_suchen`, `material_buchen`, `fahrt_buchen` und
    `projekt_kosten` sind mit Name, deutscher Beschreibung, JSON-Schema und Beispiel registriert.
    Ein automatischer Test ruft jedes Werkzeug mit seinem Beispiel auf und bekommt das
-   dokumentierte Ergebnis.
-6. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
+   dokumentierte Ergebnis. Falsche Angaben werden mit dem Namen des Feldes abgelehnt; bei einem
+   unbekannten Projekt fragt das Werkzeug nach und bietet die vorhandenen an.
+6. **Nur auf echte Projekte (F3):** Das Projekt wird aus einer Liste gewählt. Eine Nummer, die es
+   nicht gibt, lehnt auch die API ab (404); auf ein archiviertes Projekt wird nicht mehr gebucht,
+   seine Buchungen und Kosten bleiben lesbar.
+7. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## Nicht dabei
 
 - **Stundenkosten:** In den Projektkosten sind sie noch 0. Das Feature Stunden (`hours`) bucht die
   Arbeitszeit, aber welcher Stundensatz für welche Person gilt, ist noch nicht festgelegt. Die
   Stundensätze sind hinterlegt, werden aber noch nicht benutzt.
-- **Projekte prüfen:** Die Projektnummer ist vorerst nur eine Zahl. Ob es das Projekt gibt, lässt
-  sich erst prüfen, wenn F3 (Projekte) dafür eine Funktion in seinem `service.py` hat.
 - **Entwürfe bestätigen oder verwerfen:** Die Bestätigungskarte und die Tabelle der Entwürfe gehören
   zu F7. Hier gibt es nur den Status `draft`/`confirmed` und `confirm_draft()`, die F7 aufrufen kann.
 - **Rechnung:** Dass die Stammdaten auf einer erzeugten Rechnung erscheinen (Abnahme von LA-11),
   zeigt F9. Hier werden sie hinterlegt.
-- **Der gemeinsame Werkzeugkatalog** `@werkzeug` aus S-09 (AP-0.5). Bis er da ist, hat dieses Feature
+- **Der gemeinsame Werkzeugkatalog** `@werkzeug` aus S-09 (F7, `drafts/`). Bis er da ist, hat dieses Feature
   einen eigenen kleinen Katalog mit denselben Feldern.
 - **Buchungen ändern oder löschen** und der Preisverlauf in der Oberfläche. Die API kennt den
   Preisverlauf (`GET /api/materials/items/{id}/prices`); die Oberfläche zeigt nur den aktuellen Preis.

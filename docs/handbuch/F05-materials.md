@@ -1,6 +1,6 @@
 # F5 – Material, Fahrten und Preise (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F05-materials.md` · **Pate:** Tingyu Li · **Stand:** 2026-11-30
+> **Steckbrief:** `docs/features/F05-materials.md` · **Pate:** Tingyu Li · **Stand:** 2026-12-23
 
 ## Dateien
 
@@ -84,7 +84,8 @@ Alle Namen beginnen mit `materials_`. Geld und Mengen sind `DecimalText` (Text i
 | `materials_hourly_rate` | `name`, `rate` | – |
 | `materials_booking` | `project_id`, `kind` (`material` oder `travel`), `booking_date`, `status` (`draft` oder `confirmed`), `draft_id`, `material_id`, `design_id`, `quantity`, `unit`, `unit_price` | `materials_item` (nur bei Material) |
 
-- `project_id` ist nur eine Zahl, ohne Verweis: Die Projekte liegen in F3.
+- `project_id` ist die Nummer aus F3, ohne Verweis in der Datenbank (Tabellen anderer Features
+  sind tabu). Geprüft wird sie in `_require_project()` über `projects.service.get_project()`.
 - Bei einer Fahrt ist `quantity` die Strecke in km, `unit` ist `km` und `unit_price` der Satz je km.
 - `unit_price` der Buchung ist der Preis vom Buchungstag, in der Buchung festgehalten.
 - Das Logo steht als `data:image/…`-Text in `materials_company.logo` (höchstens 500 000 Zeichen).
@@ -92,19 +93,20 @@ Alle Namen beginnen mit `materials_`. Geld und Mengen sind `DecimalText` (Text i
   `_require_amount()` in `service.py`: Sie müssen endlich sein (kein `Infinity`, kein `NaN`) und
   zwischen 0 und `MAX_AMOUNT` (1 000 000) liegen. Sonst ließen sich die Kosten eines Projekts
   nicht mehr berechnen. Menge und km müssen zusätzlich größer als 0 sein. Die Projektnummer prüft
-  `_require_project()` bei jedem Zugriff auf ein Projekt: eine ganze Zahl ab 1.
+  `_require_project()` bei jedem Zugriff: Gibt es das Projekt nicht, kommt `UnknownProjectError`
+  (ein `LookupError`, also 404); beim Buchen darf es außerdem nicht archiviert sein (422).
 
 ## Weg einer typischen Anfrage
 
 Material buchen im Reiter „Buchungen“:
 
-1. Der Zimmerer gibt die Projektnummer ein, wählt ein Material, ein Datum und eine Menge und
+1. Der Zimmerer wählt das Projekt (Liste aus `GET /api/projects`, F3), ein Material, ein Datum und eine Menge und
    klickt „Material buchen“. `sections/materials.js` macht aus „2,5“ den Text „2.5“.
 2. `sendJson()` in `shared/api.js` schickt `POST /api/materials/bookings/material`.
 3. `book_material()` in `api.py` ruft `service.book_material()` auf (über `_run()`).
-4. Der Service prüft Projektnummer, Menge und Material, holt mit `current_price()` den Preis, der am
+4. Der Service prüft Projekt, Menge und Material, holt mit `current_price()` den Preis, der am
    Buchungstag gilt, und speichert eine `Booking`-Zeile mit `status = "confirmed"`.
-5. Die Antwort geht zurück. Der Reiter lädt `GET …/projects/12/costs` und `GET …/bookings` neu und
+5. Die Antwort geht zurück. Der Reiter lädt `GET …/projects/20260001/costs` und `GET …/bookings` neu und
    zeigt Kosten und Liste. Fehler (z. B. „Für … gibt es am … keinen Preis“) erscheinen als Meldung
    unter dem Formular.
 
@@ -126,19 +128,27 @@ Ergebnis).
 | `fahrt_buchen` | entwurf | `book_travel_draft()` |
 | `projekt_kosten` | lesen | `project_costs()` |
 
-`call_tool(session, name, args)` ist die kleine Fassung des `call_tool` aus S-09: unbekanntes
-Werkzeug → `fehler` „unbekannt“, fehlende Pflichtangabe → `rueckfrage`, unpassende Angabe →
-`fehler` „ungueltig“. Das gilt auch für einen falschen Typ (z. B. `projekt_id` als Text), ein
-unbekanntes Argument und eine Zahl, mit der man nicht rechnen kann: `call_tool` fängt neben
-`ValueError` und `LookupError` auch `TypeError` und `ArithmeticError` ab und verwirft dabei, was
-halb geschrieben war (`session.rollback()`). Es stürzt nie ab. Geld wird als Dezimal-Text („450.00“), Datum als `JJJJ-MM-TT` übergeben.
+`call_tool(session, name, args)` ist die kleine Fassung des `call_tool` aus S-09 und antwortet
+immer mit einem `status`:
+
+| Fall | Antwort |
+| --- | --- |
+| Werkzeug unbekannt | `fehler` „unbekannt“ |
+| Pflichtangabe fehlt oder ist leer | `rueckfrage` mit dem Feld |
+| Verstoß gegen `schema_ein` (falscher Typ, unbekanntes Feld, auch in `positionen`) | `fehler` „ungueltig“ mit Feldname, z. B. „positionen[0].menge“ – das prüft `_verstoss()` |
+| Projekt unbekannt | `rueckfrage` zu `projekt_id` mit höchstens 10 Projekten zur Auswahl |
+| Material unbekannt, mehrere Fahrzeuge | `rueckfrage` mit Auswahl |
+| Sonst unpassend (kein Datum, Menge 0, Projekt archiviert) | `fehler` „ungueltig“ mit dem Text des Service |
+
+Eine freiwillige Angabe mit dem Wert `null` gilt als nicht gemacht. Geld wird als Dezimal-Text
+(„450.00“), Datum als `JJJJ-MM-TT` übergeben.
 
 Der Test ruft jedes Werkzeug mit seinem `beispiel` auf einer Datenbank mit festen Beispieldaten
 (`seed_example_data()` in `test_materials.py`: Material 1 „Konstruktionsvollholz C24“ zu 450 Euro
-je m³, Fahrtsatz 0,50 Euro je km, zwei bestätigte Buchungen auf Projekt 12) auf und prüft, dass
+je m³, Fahrtsatz 0,50 Euro je km, zwei bestätigte Buchungen auf Projekt 20260001) auf und prüft, dass
 `ergebnis` im tatsächlichen Ergebnis enthalten ist.
 
-Der Katalog wird noch nirgends geladen, denn die KI und der gemeinsame Baustein (AP-0.5) gibt es
+Der Katalog wird noch nirgends geladen, denn die KI und der gemeinsame Baustein (F7) gibt es
 noch nicht. Sobald `@werkzeug` aus dem Kern da ist, wird nur der Dekorator in `tools.py` getauscht.
 
 ## Abhängigkeiten zu anderen Features
@@ -148,6 +158,9 @@ Dieses Feature ruft auf:
 - F8 (`planning.service`): `vehicle_rate()` für den Satz je km, `resource_name()` für den Namen
   des Fahrzeugs in der Buchungsliste und `vehicles_with_rate()` im Werkzeug `fahrt_buchen`. Der
   Abschnitt „Material und Fahrten“ holt die Fahrzeuge über `GET /api/planning/resources`.
+- F3 (`projects.service`): `get_project()` prüft die Projektnummer, `list_projects()` liefert die
+  Auswahl für die Rückfrage der Werkzeuge. Der Abschnitt „Material und Fahrten“ holt die Projekte
+  über `GET /api/projects`.
 - F10 (`accounts/deps.py`): `require()` und `can()` für die Rechte.
 
 Andere rufen dieses auf:
@@ -164,8 +177,8 @@ Noch offen:
 - **Stundenkosten:** `project_costs()` rechnet Stunden mit 0. F4 (`hours`) bucht Arbeitszeit auf
   Projekte, aber es fehlt die Festlegung, welcher Stundensatz für welche Person gilt, und eine
   Funktion in `hours.service`, die die Stunden eines Projekts liefert.
-- **Projektnummer prüfen:** `_require_project()` kann erst prüfen, ob es das Projekt gibt, wenn
-  `projects.service` (F3) Projekte nachschlagen kann.
+- **Alte Buchungen auf frei getippte Nummern:** Vor F3 konnte man auf jede Zahl buchen. Solche
+  Buchungen bleiben in der Datenbank, sind aber ohne Projekt nicht mehr zu sehen.
 
 ## Begriffe
 
