@@ -6,8 +6,8 @@
 # Meldung ist ein deutscher Satz, den man dem Zimmerer direkt zeigen kann. Wo mehrere Dinge
 # zusammen gebucht werden, wird entweder alles gebucht oder nichts.
 #
-# Das Projekt selbst liegt in F3 (projects). Solange es dessen Service nicht gibt, ist die
-# Projektnummer nur eine Zahl und wird nicht geprüft.
+# Das Projekt selbst liegt in F3 (projects). Ob es das Projekt gibt, prüft _require_project() mit
+# projects.service.get_project(); auf ein archiviertes Projekt wird nicht mehr gebucht.
 #
 # Fahrten: Der Kilometersatz kommt vom Fahrzeug (F8, planning.service.vehicle_rate()). Mit
 # welchem Fahrzeug gefahren wurde, steht in der Tabelle materials_travel_vehicle.
@@ -34,11 +34,16 @@ from timbertalk.features.materials.models import (
     TravelVehicle,
 )
 from timbertalk.features.planning import service as planning
+from timbertalk.features.projects import service as projects
 
 CENT = Decimal("0.01")
 MAX_LOGO_LENGTH = 500_000  # Zeichen, reicht für ein Logo von rund 350 KB
 MAX_SEARCH_RESULTS = 10
 MAX_AMOUNT = Decimal("1000000")  # größte erlaubte Zahl für Mengen, km, Preise und Sätze
+
+
+class UnknownProjectError(LookupError):
+    """Das Projekt gibt es nicht. Eigene Klasse, damit ein Werkzeug gezielt nachfragen kann."""
 
 
 def to_cents(value: Decimal) -> Decimal:
@@ -65,9 +70,15 @@ def _require_amount(value: Decimal, label: str) -> Decimal:
     return value
 
 
-def _require_project(project_id: int) -> None:
+def _require_project(session: Session, project_id: int, for_booking: bool = False) -> None:
+    """Prüft in F3, dass es das Projekt gibt – zum Buchen auch, dass es nicht archiviert ist."""
     if not isinstance(project_id, int) or isinstance(project_id, bool) or project_id < 1:
         raise ValueError("Die Projektnummer muss eine positive Zahl sein.")
+    project = projects.get_project(session, project_id)
+    if project is None:
+        raise UnknownProjectError(f"Projekt {project_id} gibt es nicht.")
+    if for_booking and project.archived:
+        raise ValueError(f"Projekt {project_id} ({project.name}) ist archiviert.")
 
 
 # --- Materialstamm --------------------------------------------------------------
@@ -260,7 +271,7 @@ def _new_material_booking(
     design_id: int | None = None,
 ) -> Booking:
     """Baut eine Materialbuchung und legt sie in die Sitzung – ohne zu speichern."""
-    _require_project(project_id)
+    _require_project(session, project_id, for_booking=True)
     material = get_material(session, material_id)
     _require_amount(quantity, "Die Menge")
     if quantity == 0:
@@ -300,7 +311,7 @@ def _new_travel_booking(
     Der Satz je km kommt vom Fahrzeug. Ohne vehicle_id nimmt planning das einzige Fahrzeug mit
     Kilometersatz – gibt es mehrere, muss das Fahrzeug angegeben werden.
     """
-    _require_project(project_id)
+    _require_project(session, project_id, for_booking=True)
     _require_amount(km, "Die Strecke")
     if km == 0:
         raise ValueError("Die Strecke muss größer als 0 km sein.")
@@ -468,7 +479,7 @@ def list_bookings(session: Session, project_id: int, show_prices: bool = True) -
 
     Mit show_prices=False ohne Preis und Betrag – für Konten ohne „finance.view“ (F10).
     """
-    _require_project(project_id)
+    _require_project(session, project_id)
     statement = (
         select(Booking)
         .where(Booking.project_id == project_id)
@@ -480,9 +491,10 @@ def list_bookings(session: Session, project_id: int, show_prices: bool = True) -
 def project_costs(session: Session, project_id: int) -> ProjectCosts:
     """Die Kosten eines Projekts in Euro netto. Nur bestätigte Buchungen zählen.
 
-    Die Stunden kommen aus F4 (hours). Solange es dessen Service nicht gibt, sind sie 0.
+    Die Stunden sind noch 0: F4 (hours) bucht zwar Arbeitszeit auf Projekte, aber es ist nicht
+    festgelegt, welcher Stundensatz für welche Person gilt.
     """
-    _require_project(project_id)
+    _require_project(session, project_id)
     material = Decimal(0)
     travel = Decimal(0)
     statement = select(Booking).where(

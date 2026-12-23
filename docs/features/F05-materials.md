@@ -8,8 +8,8 @@ Projektkosten. Lastenheft LA-19 und LA-11, Schnittstellen S-04, S-05 und S-14.
 ## Was der Zimmerer danach kann
 
 In den Einstellungen legt er Materialien an, trägt ihre Preise mit dem Datum ein, ab dem sie
-gelten, und hinterlegt die Stammdaten der Abrechnung: Firma, Logo, Bank, Stundensätze, Fahrtkosten
-je km und Umsatzsteuer. Im Reiter „Buchungen“ wählt er ein Projekt, bucht Material und Fahrten
+gelten, und hinterlegt die Stammdaten der Abrechnung: Firma, Logo, Bank, Stundensätze und
+Umsatzsteuer. Der Satz je km steht beim Fahrzeug (Einstellungen → Fahrzeuge und Maschinen, F8). Im Reiter „Buchungen“ wählt er ein Projekt, bucht Material und Fahrten
 darauf und sieht sofort die Gesamtkosten und die Liste aller Buchungen. Die KI kann dasselbe über
 vier Werkzeuge tun; was sie bucht, ist erst ein Entwurf, den der Zimmerer bestätigt.
 
@@ -19,9 +19,9 @@ Im Meeting wird genau das vorgeführt:
 
 1. **Materialstamm:** Ein Material wird mit Kategorie und Einheit angelegt und bekommt zwei Preise
    mit verschiedenen Gültigkeitsdaten. Gebucht wird zum Preis, der am Buchungstag gilt.
-2. **Stammdaten der Abrechnung (LA-11):** Firma, Adresse, Logo, Bank (Name, IBAN, BIC), Stundensätze,
-   Fahrtkosten je km und Umsatzsteuer lassen sich eintragen, speichern und nach dem Neuladen wieder
-   sehen.
+2. **Stammdaten der Abrechnung (LA-11):** Firma, Adresse, Logo, Bank (Name, IBAN, BIC), Stundensätze
+   und Umsatzsteuer lassen sich eintragen, speichern und nach dem Neuladen wieder sehen. Der Satz
+   für Fahrten wird seit F8 je Fahrzeug eingetragen.
 3. **Buchen über die Oberfläche (LA-19):** Fünf Material- und Fahrtbuchungen auf ein Projekt landen
    mit den richtigen Werten in der Liste, und die Gesamtkosten (netto) stimmen auf den Cent.
 4. **Services für Team B:** `list_materials()` (S-04) und `book_material_draft()` (S-05) laufen
@@ -29,20 +29,23 @@ Im Meeting wird genau das vorgeführt:
 5. **Werkzeuge (S-14, S-09):** `material_suchen`, `material_buchen`, `fahrt_buchen` und
    `projekt_kosten` sind mit Name, deutscher Beschreibung, JSON-Schema und Beispiel registriert.
    Ein automatischer Test ruft jedes Werkzeug mit seinem Beispiel auf und bekommt das
-   dokumentierte Ergebnis.
-6. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
+   dokumentierte Ergebnis. Falsche Angaben werden mit dem Namen des Feldes abgelehnt; bei einem
+   unbekannten Projekt fragt das Werkzeug nach und bietet die vorhandenen an.
+6. **Nur auf echte Projekte (F3):** Das Projekt wird aus einer Liste gewählt. Eine Nummer, die es
+   nicht gibt, lehnt auch die API ab (404); auf ein archiviertes Projekt wird nicht mehr gebucht,
+   seine Buchungen und Kosten bleiben lesbar.
+7. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## Nicht dabei
 
-- **Stundenkosten:** Sie kommen mit dem Feature Stunden (`hours`). Bis dahin sind sie in den Projektkosten 0.
-  Die Stundensätze sind hinterlegt, werden aber noch nicht benutzt.
-- **Projekte prüfen:** Die Projektnummer ist vorerst nur eine Zahl. Ob es das Projekt gibt, prüft
-  F3 (Projekte), sobald dessen `service.py` existiert.
+- **Stundenkosten:** In den Projektkosten sind sie noch 0. Das Feature Stunden (`hours`) bucht die
+  Arbeitszeit, aber welcher Stundensatz für welche Person gilt, ist noch nicht festgelegt. Die
+  Stundensätze sind hinterlegt, werden aber noch nicht benutzt.
 - **Entwürfe bestätigen oder verwerfen:** Die Bestätigungskarte und die Tabelle der Entwürfe gehören
   zu F7. Hier gibt es nur den Status `draft`/`confirmed` und `confirm_draft()`, die F7 aufrufen kann.
 - **Rechnung:** Dass die Stammdaten auf einer erzeugten Rechnung erscheinen (Abnahme von LA-11),
   zeigt F9. Hier werden sie hinterlegt.
-- **Der gemeinsame Werkzeugkatalog** `@werkzeug` aus S-09 (AP-0.5). Bis er da ist, hat dieses Feature
+- **Der gemeinsame Werkzeugkatalog** `@werkzeug` aus S-09 (F7, `drafts/`). Bis er da ist, hat dieses Feature
   einen eigenen kleinen Katalog mit denselben Feldern.
 - **Buchungen ändern oder löschen** und der Preisverlauf in der Oberfläche. Die API kennt den
   Preisverlauf (`GET /api/materials/items/{id}/prices`); die Oberfläche zeigt nur den aktuellen Preis.
@@ -67,7 +70,7 @@ Zwei bestehende Reiter, in beiden kommt ein Abschnitt als eigene Datei dazu (F0e
   Fahrten buchen, Gesamtkosten, Buchungsliste.
 - `settings` („Einstellungen“): `frontend/features/settings/sections/materials-master.js`
   (Materialstamm und Preise) und `frontend/features/settings/sections/materials-company.js`
-  (Firma und Bank, Fahrtkosten, Umsatzsteuer, Stundensätze).
+  (Firma und Bank, Umsatzsteuer, Stundensätze).
 
 Kein neuer Reiter, also keine Änderung an `frontend/reiter.js`.
 
