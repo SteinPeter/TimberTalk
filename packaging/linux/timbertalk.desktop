@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=TimberTalk
+Comment=Betriebssoftware für Zimmereien
+Exec=/opt/timbertalk/TimberTalk
+Icon=timbertalk
+Categories=Office;
+Terminal=false

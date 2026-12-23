@@ -1,0 +1,8 @@
+<!-- Das Programmsymbol: das Dach aus frontend/index.html auf Nussbaum. Daraus sind icon.png (1024) und icon-256.png gerendert. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#9a4f26" />
+  <g transform="translate(232 242) scale(17.5)">
+    <path d="M4 17 16 6l12 11" fill="none" stroke="#fffcf7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="7" y="20" width="18" height="4" rx="1" fill="#fffcf7" />
+  </g>
+</svg>

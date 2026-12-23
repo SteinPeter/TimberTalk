@@ -1,0 +1,94 @@
+# Baut die Installationsprogramme für Windows, Linux und macOS (F16) und prüft jedes auf einem
+# frischen Rechner: installieren, benutzen, darüber installieren (Update), deinstallieren.
+# Außerdem sucht es im ganzen Verlauf des Repositorys nach versehentlich eingecheckten Schlüsseln.
+# Die fertigen Dateien hängen am Lauf unter „Artifacts“.
+
+name: Installer
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "backend/timbertalk/settings.py"
+      - "backend/timbertalk/launcher.py"
+      - "backend/timbertalk/features/setup/**"
+      - ".github/workflows/installer.yml"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Keine Schlüssel im Repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verlauf durchsuchen
+        run: go run github.com/zricethezav/gitleaks/v8@v8.30.0 git --redact --no-banner
+
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, program: 'C:\Program Files\TimberTalk\TimberTalk.exe' }
+          - { name: Linux, os: ubuntu-24.04, program: /opt/timbertalk/TimberTalk }
+          - { name: macOS, os: macos-latest, program: /Applications/TimberTalk.app/Contents/MacOS/TimberTalk }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PROGRAM: ${{ matrix.program }}
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: uv einrichten
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Abhängigkeiten installieren
+        run: uv sync --locked --group installer
+
+      - name: Lint
+        run: uv run ruff check ../packaging && uv run ruff format --check ../packaging
+
+      - name: Installationsprogramm bauen
+        run: uv run python ../packaging/build.py
+
+      - name: Tests mit echtem VPN-Programm
+        run: PATH="$PWD/../build/stage/bin:$PATH" uv run pytest timbertalk/features/setup
+
+      - name: Installieren und benutzen
+        run: |
+          bash ../packaging/ci-installation.sh installieren
+          uv run python ../packaging/probelauf.py neu "$PROGRAM"
+
+      - name: Update
+        run: |
+          bash ../packaging/ci-installation.sh installieren
+          uv run python ../packaging/probelauf.py update "$PROGRAM"
+
+      - name: Deinstallieren
+        run: |
+          bash ../packaging/ci-installation.sh deinstallieren
+          uv run python ../packaging/probelauf.py weg "$(dirname "$PROGRAM")"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimberTalk-${{ matrix.name }}
+          path: build/installer/*
+          if-no-files-found: error
