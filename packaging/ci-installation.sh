@@ -3,6 +3,8 @@
 # Nur für die CI (.github/workflows/installer.yml): ci-installation.sh installieren|deinstallieren
 
 set -eu
+# Git Bash hält unter Windows „/VERYSILENT“ sonst für einen Pfad und schreibt es um.
+export MSYS2_ARG_CONV_EXCL="*" MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/../build/installer"
 
 case "$(uname -s)-$1" in

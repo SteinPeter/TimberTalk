@@ -3,6 +3,7 @@
 # ollama.py (lokale KI), updates.py (Kopie vor einem Update), processes.py (Hilfsprogramme).
 # Fehler: ValueError – die Angabe passt nicht (422), LookupError – gibt es nicht (404).
 
+import threading
 from datetime import UTC, datetime
 
 from sqlmodel import Session, select
@@ -22,6 +23,10 @@ from timbertalk.settings import DATA_DIR
 
 # --- Handy-Zugang (VPN) --------------------------------------------------------------
 
+# Änderungen laufen nacheinander. Sonst könnte eine mit einer alten Liste den VPN-Server als Letzte
+# neu starten, und ein eben entferntes Handy käme wieder hinein.
+_changing = threading.RLock()
+
 
 def _settings(session: Session) -> VpnSettings:
     return session.get(VpnSettings, 1) or VpnSettings()
@@ -37,11 +42,12 @@ def _device_info(device: VpnDevice) -> DeviceInfo:
 
 def apply_vpn(session: Session) -> None:
     """Bringt den VPN-Server auf den Stand der Datenbank – beim Start und nach jeder Änderung."""
-    settings = _settings(session)
-    if settings.enabled:
-        vpn.restart(settings.port, _devices(session))
-    else:
-        vpn.stop()
+    with _changing:
+        settings = _settings(session)
+        if settings.enabled:
+            vpn.restart(settings.port, _devices(session))
+        else:
+            vpn.stop()
 
 
 def vpn_info(session: Session) -> VpnInfo:
@@ -97,23 +103,24 @@ def add_device(session: Session, name: str) -> NewDevice:
     settings = _settings(session)
     if not settings.enabled:
         raise ValueError("Bitte zuerst den Handy-Zugang einschalten.")
-    devices = _devices(session)
-    if name.casefold() in {device.name.casefold() for device in devices}:
-        raise ValueError(f"Ein Handy „{name}“ gibt es schon.")
-    lan = vpn.lan_address()
-    if not settings.public_host and not lan:
-        raise ValueError("Dieser Rechner ist mit keinem Netzwerk verbunden.")
+    with _changing:
+        devices = _devices(session)
+        if name.casefold() in {device.name.casefold() for device in devices}:
+            raise ValueError(f"Ein Handy „{name}“ gibt es schon.")
+        lan = vpn.lan_address()
+        if not settings.public_host and not lan:
+            raise ValueError("Dieser Rechner ist mit keinem Netzwerk verbunden.")
 
-    private_key = vpn.new_private_key()
-    device = VpnDevice(
-        name=name,
-        address=vpn.next_address(device.address for device in devices),
-        public_key=vpn.public_key(private_key),
-        created_at=datetime.now(UTC),
-    )
-    session.add(device)
-    session.commit()
-    apply_vpn(session)
+        private_key = vpn.new_private_key()
+        device = VpnDevice(
+            name=name,
+            address=vpn.next_address(device.address for device in devices),
+            public_key=vpn.public_key(private_key),
+            created_at=datetime.now(UTC),
+        )
+        session.add(device)
+        session.commit()
+        apply_vpn(session)
 
     codes = []
     if settings.public_host:

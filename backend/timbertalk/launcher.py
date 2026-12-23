@@ -85,12 +85,10 @@ class Program:
         return self.thread.is_alive() and not STOP_FILE.exists()
 
 
-def show_window(program: Program) -> None:
+def show_window(program: Program, root) -> None:
     """Das kleine Fenster: TimberTalk öffnen, CAD öffnen, beenden. Kehrt beim Beenden zurück."""
-    import tkinter as tk
     from tkinter import ttk
 
-    root = tk.Tk()
     root.title("TimberTalk")
     root.resizable(False, False)
     box = ttk.Frame(root, padding=24)
@@ -120,6 +118,10 @@ def show_window(program: Program) -> None:
     ttk.Button(buttons, text="Beenden", command=root.quit).pack(side="right")
     root.protocol("WM_DELETE_WINDOW", root.quit)
     root.bind("<Return>", lambda _: open_url(program.url))
+    if sys.platform == "darwin":
+        # Cmd-Q beendet wie der Knopf; ein Klick auf das laufende Programm öffnet den Browser.
+        root.createcommand("::tk::mac::Quit", root.quit)
+        root.createcommand("::tk::mac::ReopenApplication", lambda: open_url(program.url))
 
     def watch() -> None:
         if program.wanted():
@@ -127,18 +129,42 @@ def show_window(program: Program) -> None:
         else:
             root.quit()
 
-    watch()
+    root.after(0, watch)  # erst in mainloop(): Ein quit() davor geht verloren
     open_button.focus_set()
     root.mainloop()
     root.destroy()
 
 
+def new_window():
+    """Ein leeres Fenster – oder None ohne Bildschirm, z. B. auf einem Linux-Server."""
+    try:
+        import tkinter as tk
+    except ImportError as error:
+        print(f"TimberTalk läuft ohne Fenster: {error}")
+        return None
+    try:
+        return tk.Tk()
+    except tk.TclError as error:
+        print(f"TimberTalk läuft ohne Fenster: {error}")
+        return None
+
+
+def wait_for_end(program: Program) -> None:
+    """Wartet ohne Fenster, bis `--beenden`, Strg-C oder das Betriebssystem darum bittet."""
+    stopped = threading.Event()
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, lambda *_: stopped.set())
+    while program.wanted() and not stopped.wait(0.5):
+        pass
+
+
 def show_error(text: str) -> None:
     """Zeigt eine Fehlermeldung, wenn es noch kein Fenster gibt."""
-    import tkinter as tk
+    root = new_window()
+    if root is None:
+        return
     from tkinter import messagebox
 
-    root = tk.Tk()
     root.withdraw()
     messagebox.showerror("TimberTalk", text)
     root.destroy()
@@ -176,13 +202,11 @@ def run(window: bool) -> int:
         program.start()
         if window:
             open_url(program.url)
-            show_window(program)
+        root = new_window() if window else None
+        if root is None:
+            wait_for_end(program)
         else:
-            stopped = threading.Event()
-            for name in (signal.SIGINT, signal.SIGTERM):
-                signal.signal(name, lambda *_: stopped.set())
-            while program.wanted() and not stopped.wait(0.5):
-                pass
+            show_window(program, root)
     except RuntimeError as error:
         print(error)
         if window:

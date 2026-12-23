@@ -8,6 +8,7 @@ if [ "$1" = remove ]; then
     action=--aufraeumen
 fi
 logged_in=$(loginctl list-users --no-legend 2>/dev/null | awk '{ print $2 }')
+# shellcheck disable=SC2086 # je angemeldeter Person ein Wort
 for user in $(printf '%s\n' "$SUDO_USER" $logged_in | sort -u); do
     # „-l“ setzt den Heimatordner der Person – dort liegen ihre Daten.
     runuser -l "$user" -c "/opt/timbertalk/TimberTalk $action" || true

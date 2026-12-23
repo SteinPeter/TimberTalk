@@ -4,6 +4,7 @@
 #   uv run python ../packaging/probelauf.py update <programm>  nach der Installation darüber
 #   uv run python ../packaging/probelauf.py weg <programm>     nach der Deinstallation
 #
+# „neu“ startet ohne Fenster, „update“ mit Fenster (dafür braucht es einen Bildschirm).
 # „neu“ setzt ein eigenes Passwort und legt einen Kunden und ein Handy an, „update“ und „weg“
 # prüfen, dass sie noch da sind. Deshalb nur auf einem Rechner ohne echte Daten benutzen oder
 # TIMBERTALK_DATA_DIR auf einen leeren Ordner setzen.
@@ -105,7 +106,7 @@ def check_updated() -> None:
 def main() -> None:
     step, program = sys.argv[1], Path(sys.argv[2])
     if step == "weg":
-        check("keine Programmdateien mehr", not program.exists())
+        check("keine Programmdateien mehr", not program.exists() and not program.parent.exists())
         with closing(sqlite3.connect(DATA / "timbertalk.db")) as database:
             row = database.execute("SELECT company_name FROM customer").fetchone()
         check("die Daten des Betriebs sind noch da", row == (CUSTOMER,))
@@ -115,7 +116,8 @@ def main() -> None:
     else:
         check("noch keine Daten auf diesem Rechner", not (DATA / "timbertalk.db").exists())
 
-    running = subprocess.Popen([program, "--ohne-fenster"])
+    options = ["--ohne-fenster"] if step == "neu" else []
+    running = subprocess.Popen([program, *options])
     try:
         check("TimberTalk startet", wait_for(f"{APP}/api/health"))
         check_new() if step == "neu" else check_updated()
@@ -124,6 +126,9 @@ def main() -> None:
         time.sleep(1)
         left = [port for port in (8000, 8001) if is_open("127.0.0.1", port)]
         check(f"danach läuft nichts weiter {left or ''}", not left)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("", VPN_PORT))  # scheitert, solange das VPN den Port noch hält
+        check("auch der Handy-Zugang ist zu", True)
     except (urllib.error.HTTPError, SystemExit):
         for log in ("protokoll.txt", "cad.log", "vpn/vpn.log"):
             if (DATA / log).exists():

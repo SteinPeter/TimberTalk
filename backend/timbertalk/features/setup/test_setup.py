@@ -14,15 +14,17 @@ import tarfile
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, SQLModel
 
 from timbertalk import launcher, settings
+from timbertalk.db import make_engine
 from timbertalk.features.setup import hardware, ollama, processes, service, updates, vpn
 from timbertalk.features.setup.models import VpnSettingsIn
 
@@ -148,6 +150,39 @@ def test_eingaben_werden_geprueft(session: Session) -> None:
         service.add_device(session, "  ")
 
 
+def test_gleichzeitige_aenderungen_lassen_kein_entferntes_handy_hinein(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Der VPN-Server muss am Ende genau die Handys kennen, die in der Datenbank stehen."""
+    engine = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    SQLModel.metadata.create_all(engine)
+    known = []
+
+    def slow_restart(_port: int, devices: list) -> None:
+        addresses = {device.address for device in devices}
+        time.sleep(0.02)
+        known.append(addresses)
+
+    monkeypatch.setattr(vpn, "restart", slow_restart)
+    with Session(engine) as session:
+        switch_on(session)
+        old = [service.add_device(session, f"Alt {i}").device.id for i in range(4)]
+
+    def change(function, argument) -> None:
+        with Session(engine) as own_session:
+            function(own_session, argument)
+
+    jobs = [(service.remove_device, number) for number in old]
+    jobs += [(service.add_device, f"Neu {i}") for i in range(4)]
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        for result in [pool.submit(change, *job) for job in jobs]:
+            result.result()
+    with Session(engine) as session:
+        stored = {device.address for device in service._devices(session)}
+    assert len(stored) == 4 and known[-1] == stored
+    engine.dispose()
+
+
 def test_fehlendes_programm_wird_gemeldet(session: Session) -> None:
     info = switch_on(session)
     assert not info.available and not info.running
@@ -252,6 +287,45 @@ def test_launcher_kennt_nur_seine_angaben(capsys: pytest.CaptureFixture) -> None
     assert launcher.main(["--quatsch"]) == 2
 
 
+class FakeProgram:
+    """Steht für ein laufendes TimberTalk, das schon beendet werden soll."""
+
+    url, cad, stopped = "http://127.0.0.1:9", None, False
+
+    def start(self) -> None:
+        launcher.STOP_FILE.touch()  # `--beenden` kommt, bevor das Fenster da ist
+
+    def wanted(self) -> bool:
+        return not launcher.STOP_FILE.exists()
+
+    def stop(self) -> None:
+        type(self).stopped = True
+
+
+@pytest.mark.parametrize("with_screen", [True, False])
+def test_beenden_waehrend_des_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_screen: bool
+) -> None:
+    """Auch dann endet TimberTalk, mit Fenster und auf einem Rechner ohne Bildschirm."""
+    root = launcher.new_window() if with_screen else None
+    if with_screen and root is None:
+        pytest.skip("kein Bildschirm")
+    monkeypatch.setattr(launcher, "new_window", lambda: root)
+    monkeypatch.setattr(launcher, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(launcher, "STOP_FILE", tmp_path / "beenden")
+    monkeypatch.setattr(launcher, "Program", FakeProgram)
+    monkeypatch.setattr(launcher, "answers", lambda _port: False)
+    monkeypatch.setattr(launcher, "open_url", lambda _url: None)
+    monkeypatch.setattr(launcher, "first_login", lambda: False)
+    monkeypatch.setattr(launcher.signal, "signal", lambda *_: None)
+    stuck = []
+    if with_screen:
+        root.after(5000, lambda: (stuck.append(True), root.quit()))
+    assert launcher.run(window=True) == 0
+    assert not stuck
+    assert FakeProgram.stopped
+
+
 def test_aufraeumen_laesst_die_daten_des_betriebs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -326,6 +400,15 @@ def test_grafikkarten_lesen(tmp_path: Path) -> None:
     file.parent.mkdir(parents=True)
     file.write_text("25753026560\n")
     assert hardware._linux_amd(tmp_path) == [("AMD-Grafikkarte", 25753026560)]
+
+
+def test_nur_eine_pruefung_scheitert(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Eine Abfrage, die das System verweigert, darf die Seite nicht stören."""
+
+    def forbidden() -> list:
+        raise PermissionError
+
+    assert hardware._safely(forbidden) == []
 
 
 def test_hardware_pruefung_auf_diesem_rechner(tmp_path: Path) -> None:

@@ -68,6 +68,7 @@ Alle verlangen das Recht `setup.manage` (Standard: Admin und Chef).
 „Handy einrichten“: `setup-phones.js` schickt den Namen mit `sendJson()` an
 `POST /api/setup/vpn/devices`. `add_device()` erzeugt ein Schlüsselpaar für das Handy, sucht die
 nächste freie Adresse (ab `10.86.13.2`) und speichert Name, Adresse und **öffentlichen** Schlüssel.
+Änderungen laufen nacheinander (`_changing`), damit nie eine alte Liste von Handys gilt.
 `apply_vpn()` schreibt danach `server.conf` neu und startet `wireproxy` neu. Die Antwort enthält je
 Verbindung einen QR-Code als Bild:
 
@@ -87,6 +88,7 @@ Der private Schlüssel des Handys steht nur im QR-Code. Er wird nirgends gespeic
 4. `start_helpers()` startet das VPN (wenn eingeschaltet und mindestens ein Handy eingerichtet ist)
    und Ollama (wenn geladen). Danach startet das CAD-Modul.
 5. Das Fenster zeigt „TimberTalk öffnen“, „CAD öffnen“ und „Beenden“. Schließt man es, endet alles.
+   Auf einem Rechner ohne Bildschirm läuft TimberTalk ohne Fenster weiter, bis `--beenden` kommt.
 
 **Der Wächter:** Jedes Hilfsprogramm läuft unter einem zweiten TimberTalk mit `--waechter`. Endet
 TimberTalk, auch durch einen Absturz, schließt das Betriebssystem die Verbindung zum Wächter, und
@@ -124,6 +126,13 @@ Anordnung wie im Repository. Deshalb funktionieren `load_features()` und die Pfa
 unverändert. PyInstaller sieht diese Dateien nicht als Code; `used_modules()` liest deshalb ihre
 `import`-Zeilen und nennt sie ihm. Festgelegte Stände (`CAD_COMMIT`, `WIREPROXY_VERSION`) stehen oben
 in `build.py`, der von Ollama mit Prüfsummen in `ollama.py`.
+
+Hat das Python des Systems kein tkinter (z. B. unter Ubuntu), bricht `build.py` ab; mit
+`uv sync --managed-python --group installer` nimmt uv sein eigenes.
+
+**Probelauf in der CI:** `probelauf.py` startet das installierte Programm einmal ohne und einmal mit
+Fenster, richtet ein Handy ein, prüft die offenen Ports und nach Update und Deinstallation die
+Daten. Von Hand nur mit `TIMBERTALK_DATA_DIR` auf einem leeren Ordner benutzen.
 
 Zum Entwickeln mit VPN muss `wireproxy` im `PATH` liegen, dann statt `uv run timbertalk`:
 `uv run python -m timbertalk.launcher`. Ohne `wireproxy` meldet „Handy verbinden“, dass es fehlt.

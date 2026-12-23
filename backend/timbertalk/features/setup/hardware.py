@@ -8,6 +8,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 
@@ -32,6 +33,14 @@ def _run(*command: str) -> str:
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return result.stdout if result.returncode == 0 else ""
+
+
+def _safely(query: Callable[[], list[tuple[str, int]]]) -> list[tuple[str, int]]:
+    """Das Ergebnis einer Abfrage – oder nichts, wenn das System sie verweigert."""
+    try:
+        return query()
+    except OSError:
+        return []
 
 
 def parse_nvidia(output: str) -> list[tuple[str, int]]:
@@ -74,6 +83,8 @@ def _windows_registry() -> list[tuple[str, int]]:
                     name = winreg.QueryValueEx(card, "DriverDesc")[0]
             except OSError:
                 continue  # kein Eintrag einer Grafikkarte
+            if isinstance(memory, bytes):  # manche Treiber schreiben die Zahl als Bytefolge
+                memory = int.from_bytes(memory, "little")
             if isinstance(memory, int):
                 cards.append((str(name), memory))
     return cards
@@ -124,9 +135,9 @@ def _measure() -> tuple[str, float, float, bool]:
         return chip or "Apple-Chip", 0, memory_gb, True
     cards = _nvidia()
     if sys.platform == "win32":
-        cards += _windows_registry()
+        cards += _safely(_windows_registry)
     elif sys.platform == "linux":
-        cards += _linux_amd()
+        cards += _safely(_linux_amd)
     name, size = max(cards, key=lambda card: card[1], default=("", 0))
     return name, round(size / GIB, 1), memory_gb, False
 

@@ -226,7 +226,19 @@ def linux_installer(program: Path) -> Path:
     return target
 
 
+def check_python() -> None:
+    """Dem Python mancher Linux-Systeme fehlt tkinter; das Programm hätte dann kein Fenster."""
+    try:
+        import tkinter  # noqa: F401
+    except ImportError:
+        raise SystemExit(
+            "Dieses Python hat kein tkinter. Mit dem Python von uv geht es: "
+            "uv sync --managed-python --group installer"
+        ) from None
+
+
 def main() -> None:
+    check_python()
     for folder in (STAGE, DIST, OUTPUT, BUILD / "dmg", BUILD / "deb"):
         shutil.rmtree(folder, ignore_errors=True)
     for folder in (STAGE, OUTPUT):

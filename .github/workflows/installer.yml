@@ -47,6 +47,9 @@ jobs:
     env:
       PROGRAM: ${{ matrix.program }}
       PYTHONUTF8: "1"
+      # Das Python von uv, nicht das des Rechners: Unter Ubuntu fehlt dort tkinter (das Fenster).
+      UV_PYTHON: "3.12"
+      UV_PYTHON_PREFERENCE: only-managed
     defaults:
       run:
         shell: bash
@@ -80,12 +83,14 @@ jobs:
       - name: Update
         run: |
           bash ../packaging/ci-installation.sh installieren
-          uv run python ../packaging/probelauf.py update "$PROGRAM"
+          # Mit Fenster. Der Linux-Rechner der CI hat keinen Bildschirm, xvfb spielt einen vor.
+          screen=""; if [ "$RUNNER_OS" = Linux ]; then screen="xvfb-run -a"; fi
+          $screen uv run python ../packaging/probelauf.py update "$PROGRAM"
 
       - name: Deinstallieren
         run: |
           bash ../packaging/ci-installation.sh deinstallieren
-          uv run python ../packaging/probelauf.py weg "$(dirname "$PROGRAM")"
+          uv run python ../packaging/probelauf.py weg "$PROGRAM"
 
       - uses: actions/upload-artifact@v4
         with:
