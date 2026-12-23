@@ -41,7 +41,8 @@ jobs:
         include:
           - { name: Windows, os: windows-latest, program: 'C:\Program Files\TimberTalk\TimberTalk.exe' }
           - { name: Linux, os: ubuntu-24.04, program: /opt/timbertalk/TimberTalk }
-          - { name: macOS, os: macos-latest, program: /Applications/TimberTalk.app/Contents/MacOS/TimberTalk }
+          # Fest macos-15 (Apple-Chip): Für macos-latest war oft lange kein Mac frei.
+          - { name: macOS, os: macos-15, program: /Applications/TimberTalk.app/Contents/MacOS/TimberTalk }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
