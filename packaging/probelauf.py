@@ -123,6 +123,9 @@ def main() -> None:
         check_new() if step == "neu" else check_updated()
         ended = subprocess.run([program, "--beenden"], timeout=60).returncode
         check("TimberTalk lässt sich beenden", ended == 0 and running.wait(30) == 0)
+        if step == "update":
+            log = (DATA / "protokoll.txt").read_text("utf-8")
+            check("das Fenster war offen", "läuft ohne Fenster" not in log)
         time.sleep(1)
         left = [port for port in (8000, 8001) if is_open("127.0.0.1", port)]
         check(f"danach läuft nichts weiter {left or ''}", not left)
