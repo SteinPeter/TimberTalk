@@ -31,6 +31,9 @@ eigenes Kapitel unter `docs/handbuch/` (Abschnitt 10).
   ausschließlich über die API. Das Backend liefert diese Dateien gleich mit aus.
 - **Datenbank**: eine SQLite-Datei, standardmäßig `backend/data/timbertalk.db`.
 
+Im Betrieb läuft dasselbe als installiertes Programm, und Handys kommen über ein VPN dazu; das
+beschreibt das Kapitel `handbuch/F16-installation.md`.
+
 Spätere Oberflächen (Desktop-App, Smartphone-App) sind genauso nur Clients derselben API.
 
 ---
@@ -98,6 +101,8 @@ in `.gitignore`.
 | `.gitignore` | Was nicht ins Repository gehört (Datenbank, `.env`, virtuelle Umgebung, Caches). |
 | `.github/workflows/backend.yml` | Automatische Prüfung des Backends bei jedem Pull Request (Abschnitt 8). |
 | `.github/workflows/handbuch.yml` | Prüft bei jedem Pull Request, ob das Handbuch mitgepflegt wurde (Abschnitt 8). |
+| `.github/workflows/installer.yml` | Baut und prüft die Installationsprogramme (Kapitel `handbuch/F16-installation.md`). |
+| `packaging/` | Alles, um aus TimberTalk ein Installationsprogramm zu machen (F16). |
 | `.github/pull_request_template.md` | Vorlage, die sich beim Öffnen eines Pull Requests füllt. |
 
 ### `backend/`
@@ -109,7 +114,8 @@ in `.gitignore`.
 | `.env.example` | Vorlage für eigene Einstellungen. Kopiert als `backend/.env` wird sie gelesen. |
 | `timbertalk/__init__.py` | Markiert den Ordner als Python-Paket. Sonst leer. |
 | `timbertalk/main.py` | Die App: FastAPI-Objekt, `/api/health`, Auslieferung des Frontends, `run()`. |
-| `timbertalk/settings.py` | Einstellungen (Datenbankadresse, Host, Port, Demo) aus Umgebung oder `.env`. |
+| `timbertalk/launcher.py` | Start des installierten Programms mit Fenster und Hilfsprogrammen (F16). Beim Entwickeln genügt `main.py`. |
+| `timbertalk/settings.py` | Einstellungen (Datenbankadresse, Host, Port, Demo) aus Umgebung oder `.env` und der Datenordner. |
 | `timbertalk/demo.py` | Beispielbetrieb zum Ausprobieren (Firma, Kataloge, Konten, Termine, Buchungen) über die `service.py` der Features; `uv run python -m timbertalk.demo` für eine bestehende Datenbank. |
 | `timbertalk/db.py` | Verbindung zur Datenbank, Sitzung je Anfrage (`get_session`), Anlegen der Tabellen, Gesundheitsprüfung. |
 | `timbertalk/features/__init__.py` | Findet die Feature-Ordner selbst und lädt ihre Tabellen und Router (`load_features()`). |
@@ -202,6 +208,9 @@ in `.gitignore`.
   Datei `backend/.env` überschrieben werden. Beispiel: `TIMBERTALK_PORT=8080`.
 - `BACKEND_DIR` und `DATA_DIR` werden vom Speicherort der Datei aus berechnet. Dadurch liegt die
   Datenbank immer am selben Platz, egal aus welchem Ordner der Server gestartet wird.
+- Im installierten Programm (`INSTALLED`) ist `DATA_DIR` der Datenordner des Betriebssystems, die
+  `.env` liegt dort, und `demo` und `dev_login_hint` sind von selbst aus (F16).
+  `TIMBERTALK_DATA_DIR` setzt in jedem Fall einen anderen Ordner.
 - `get_settings()` liest die Einstellungen nur einmal (`lru_cache`) und gibt danach immer
   dasselbe Objekt zurück.
 
@@ -581,6 +590,9 @@ Alle Befehle laufen im Ordner `backend/`.
 - **CI** (`.github/workflows/backend.yml`): Bei jedem Pull Request und jedem Push auf `main`,
   der etwas unter `backend/` oder `frontend/` ändert, laufen auf GitHub dieselben drei Prüfungen.
   `uv sync --locked` sorgt dafür, dass genau die Versionen aus `uv.lock` installiert werden.
+- **Installer** (`.github/workflows/installer.yml`): Baut die Programme für Windows, Linux und macOS
+  und installiert, aktualisiert und entfernt sie zur Probe (F16). Durchsucht außerdem den ganzen
+  Verlauf mit gitleaks nach versehentlich eingecheckten Schlüsseln.
 - **Handbuch-Prüfung** (`.github/workflows/handbuch.yml`): Ändert ein Pull Request etwas unter
   `backend/` oder `frontend/`, aber weder `docs/handbuch.md` noch eine Datei unter
   `docs/handbuch/`, schlägt die Prüfung fehl. Hat das
@@ -599,6 +611,8 @@ Alle Befehle laufen im Ordner `backend/`.
 | uvicorn | Der Webserver, der FastAPI ausführt. |
 | SQLModel | Tabellen als Python-Klassen; baut auf SQLAlchemy und pydantic auf. |
 | pydantic-settings | Liest Einstellungen aus Umgebung und `.env`. |
+| cryptography, segno | Schlüssel und QR-Codes für den Handy-Zugang (F16). |
+| PyInstaller, Inno Setup | Bauen die Installationsprogramme (F16); PyInstaller steht in der Gruppe `installer`. |
 | pytest, httpx | Tests; httpx braucht der `TestClient`. |
 | ruff | Lint und Formatierung. |
 | Skill `apple-design` | Gestaltungsmaßstab für alle Oberflächen (Apple Human Interface Guidelines) für Claude Code. Nicht im Repository; Installation und festgelegter Commit stehen in `CLAUDE.md` unter „Gestaltung der Oberflächen“. |
