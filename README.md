@@ -25,6 +25,10 @@ vorhandene Datenbank bekommt den Beispielbetrieb mit `uv run python -m timbertal
 `TIMBERTALK_DEV_LOGIN_HINT=false`. Dann gibt es weder Demo-Modus noch Beispieldaten; beim ersten
 Start entsteht nur das Konto `admin` mit Passwort `admin`, das man bei der ersten Anmeldung ersetzt.
 
+**Installationsprogramme** für Windows, Linux und macOS baut `packaging/build.py`; darin sind
+Demo-Modus und Beispieldaten von selbst aus. Wie das geht und wie Handys Zugang bekommen, steht in
+`docs/handbuch/F16-installation.md`.
+
 Passwort des einzigen Admin-Kontos vergessen? Direkt am Rechner im Betrieb (im Ordner `backend/`):
 
 ```bash
@@ -39,6 +43,7 @@ nächsten Anmeldung legt man ein eigenes fest.
 ```
 backend/     Backend (FastAPI, SQLModel). Die API liegt unter /api.
 frontend/    HTML, CSS und JavaScript – ohne Bauschritt und ohne Framework.
+packaging/   Installationsprogramme für Windows, Linux und macOS.
 docs/        Steckbriefe der Features, Archivunterlagen, KI-Nutzung.
 ```
 

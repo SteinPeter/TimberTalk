@@ -50,6 +50,7 @@ PERMISSIONS: dict[str, str] = {
     # F14, Reiter „Personal“: „pflegen“ schließt „sehen“ ein – ein Häkchen genügt.
     "employees.view_all": "„Personal“ sehen (Stunden und Urlaub aller)",
     "employees.manage": "„Personal“ pflegen (schließt Sehen ein)",
+    "setup.manage": "Handy-Zugang und lokale KI einrichten",  # F16
 }
 
 # Funktionsbereiche: So gruppiert „Rollen und Rechte“ die Häkchen, damit man z. B. alles zu
@@ -73,7 +74,7 @@ AREAS: list[tuple[str, list[str]]] = [
         "Material, Fahrten und Preise",
         ["bookings.create", "materials.edit", "finance.view", "finance.edit"],
     ),
-    ("Verwaltung", ["accounts.manage", "audit.view"]),
+    ("Verwaltung", ["accounts.manage", "audit.view", "setup.manage"]),
 ]
 
 # Voreinstellung: welche Rolle welches Recht hat, solange niemand etwas ändert.
