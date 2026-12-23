@@ -63,6 +63,13 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
+      # Für das VPN-Programm. Auf den Macs der CI ist Go nicht von selbst da.
+      - name: Go einrichten
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
       - name: Abhängigkeiten installieren
         run: uv sync --locked --group installer
 
