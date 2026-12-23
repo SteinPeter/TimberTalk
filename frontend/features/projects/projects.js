@@ -46,14 +46,12 @@ function makeFact(label, value) {
 export function render(panel) {
   // Ohne dieses Recht zeigt der Reiter die Projekte nur an; die Prüfung macht das Backend.
   const mayManage = can("projects.manage");
-  let customerSource = "fallback";
   let customers = [];
   let projects = [];
   let customerGroups = [];
   let editingProject = null; // das Projekt im Formular, null beim Anlegen
   let openedValues = null; // das Formular, wie es geöffnet wurde (für „nicht gespeichert“)
   let durationEmptiedByEnd = false; // ging die Dauer nur, weil das Ende geleert wurde?
-  let nameTyped = false; // hat der Mensch den Kundennamen selbst eingetippt?
   let saving = false;
   // Projekte, für die gerade eine Änderung unterwegs ist: Ihre Bedienelemente sind gesperrt.
   const busy = new Set();
@@ -82,39 +80,11 @@ export function render(panel) {
     name: "customer_id",
     required: "",
   });
-  const customerDatalist = el("datalist", { id: "projects-known-customers" });
-  const customerIdInput = el("input", {
-    id: "projects-customer-id",
-    name: "customer_id_fallback",
-    type: "number",
-    min: "1",
-    step: "1",
-    inputmode: "numeric",
-    list: "projects-known-customers",
-    placeholder: "z. B. 4",
-  });
-  const customerNameInput = el("input", {
-    id: "projects-customer-name",
-    name: "customer_name",
-    type: "text",
-    maxlength: SHORT_TEXT,
-    placeholder: "z. B. Familie Berger",
-    autocomplete: "off",
-  });
-  const customerSelectWrap = field("Kunde (Pflichtfeld)", customerSelect);
-  const customerFallbackWrap = el(
-    "div",
-    { class: "form-row" },
-    field(
-      "Kundennummer (Pflichtfeld)",
-      customerIdInput,
-      "Ohne Kunde lässt sich kein Projekt speichern. Sobald Kunden angelegt sind, erscheinen sie als Auswahl.",
-    ),
-    field(
-      "Kundenname (optional)",
-      customerNameInput,
-      "Wird aus den Kundendaten übernommen, sobald vorhanden.",
-    ),
+  const noCustomersHint = el(
+    "p",
+    { class: "form-hint", hidden: true },
+    "Es gibt noch keinen Kunden. ",
+    el("a", { href: "#customers" }, "Kunden anlegen"),
   );
 
   const nameInput = el("input", {
@@ -164,8 +134,6 @@ export function render(panel) {
   const cancelButton = el("button", { type: "button", class: "button-quiet" }, "Abbrechen");
   const formFields = [
     customerSelect,
-    customerIdInput,
-    customerNameInput,
     nameInput,
     siteInput,
     statusSelect,
@@ -179,9 +147,8 @@ export function render(panel) {
     "form",
     { class: "form projects-form", hidden: true, novalidate: "" },
     formTitle,
-    customerDatalist,
-    customerSelectWrap,
-    customerFallbackWrap,
+    field("Kunde (Pflichtfeld)", customerSelect),
+    noCustomersHint,
     el(
       "div",
       { class: "form-row" },
@@ -326,9 +293,7 @@ export function render(panel) {
   // --- Hilfsfunktionen für Formular und Anzeige ---
 
   function selectedCustomerId() {
-    const raw = customerSource === "customers" ? customerSelect.value : customerIdInput.value;
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+    return customerSelect.value ? Number(customerSelect.value) : null;
   }
 
   function updateSaveButton() {
@@ -422,9 +387,7 @@ export function render(panel) {
   }
 
   function syncCustomerInputs() {
-    const useSelect = customerSource === "customers";
-    customerSelectWrap.hidden = !useSelect;
-    customerFallbackWrap.hidden = useSelect;
+    noCustomersHint.hidden = customerChoices().length > 0;
 
     const currentSelect = customerSelect.value;
     customerSelect.replaceChildren(
@@ -436,10 +399,6 @@ export function render(panel) {
     if (currentSelect) {
       customerSelect.value = currentSelect;
     }
-
-    customerDatalist.replaceChildren(
-      ...customers.map((c) => el("option", { value: String(c.id) }, c.name)),
-    );
 
     const currentFilter = customerFilter.value;
     customerFilter.replaceChildren(
@@ -455,8 +414,6 @@ export function render(panel) {
   function formValues() {
     return {
       customer: customerSelect.value,
-      customerId: customerIdInput.value,
-      customerName: customerNameInput.value,
       name: nameInput.value,
       site: siteInput.value,
       status: statusSelect.value,
@@ -501,7 +458,6 @@ export function render(panel) {
   function openForm(project = null) {
     formMessage.clear();
     editingProject = project;
-    nameTyped = false;
     durationEmptiedByEnd = false;
     syncCustomerInputs();
     formTitle.textContent = project
@@ -511,8 +467,6 @@ export function render(panel) {
 
     if (project) {
       customerSelect.value = String(project.customer_id);
-      customerIdInput.value = String(project.customer_id);
-      customerNameInput.value = project.customer_name || "";
       nameInput.value = project.name;
       siteInput.value = project.baustelle || "";
       statusSelect.value = project.status;
@@ -522,8 +476,6 @@ export function render(panel) {
       notesInput.value = project.notes || "";
     } else {
       customerSelect.value = "";
-      customerIdInput.value = "";
-      customerNameInput.value = "";
       nameInput.value = "";
       siteInput.value = "";
       statusSelect.value = "angefragt";
@@ -535,7 +487,7 @@ export function render(panel) {
     form.hidden = false;
     openedValues = formValues();
     updateSaveButton();
-    (customerSource === "customers" ? customerSelect : customerIdInput).focus();
+    customerSelect.focus();
   }
 
   function hideForm() {
@@ -868,7 +820,7 @@ export function render(panel) {
     const ownListRequest = ++listRequest;
     const archiveParam = archivedToggle.checked ? "?include_archived=true" : "";
     try {
-      const [customerResp, projectResp, groupResp] = await Promise.all([
+      const [customerList, projectResp, groupResp] = await Promise.all([
         getJson("/api/projects/customers"),
         getJson(buildProjectsQuery()),
         getJson(`/api/projects/by-customer${archiveParam}`),
@@ -876,8 +828,7 @@ export function render(panel) {
       if (request !== overviewRequest) {
         return;
       }
-      customerSource = customerResp.source;
-      customers = customerResp.customers;
+      customers = customerList;
       customerGroups = groupResp;
       if (ownListRequest === listRequest) {
         projects = projectResp;
@@ -904,18 +855,6 @@ export function render(panel) {
   discardButton.addEventListener("click", () => discardDialog.close("discard"));
 
   customerSelect.addEventListener("change", updateSaveButton);
-  customerIdInput.addEventListener("input", () => {
-    // Der Name folgt der Nummer, solange er nicht selbst eingetippt wurde. Sonst bliebe beim
-    // Wechsel der Nummer der Name des vorigen Kunden stehen.
-    if (!nameTyped) {
-      const cid = selectedCustomerId();
-      customerNameInput.value = customers.find((c) => c.id === cid)?.name ?? "";
-    }
-    updateSaveButton();
-  });
-  customerNameInput.addEventListener("input", () => {
-    nameTyped = customerNameInput.value.trim().length > 0;
-  });
   nameInput.addEventListener("input", updateSaveButton);
   startInput.addEventListener("input", syncEndDate);
   durationInput.addEventListener("input", () => {
@@ -985,9 +924,6 @@ export function render(panel) {
       end_date: endInput.value || null,
       notes: notesInput.value.trim(),
     };
-    if (customerSource !== "customers") {
-      payload.customer_name = customerNameInput.value.trim();
-    }
 
     // Solange gespeichert wird, sind die Knöpfe gesperrt – ein Doppelklick legt nichts doppelt
     // an, und das Formular lässt sich nicht nebenbei schließen oder wechseln.

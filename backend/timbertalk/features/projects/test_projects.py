@@ -2,16 +2,13 @@
 # KI-Werkzeuge (S-09 / S-12). Fixtures `session`, `client` und `client_as` kommen aus
 # backend/conftest.py; jeder Test bekommt eine eigene, leere Datenbank.
 #
-# Welche Kunden es gibt, legt jeder Test selbst fest: Ohne weitere Angabe läuft er „ohne F2“
-# (Fixture `ohne_f2`), mit `_install_fake_customers()` gegen nachgespielte Kunden. So hängen die
-# Tests nicht davon ab, wie weit F2 gerade ist. Das Zusammenspiel mit dem echten F2 prüft
-# `test_zusammen_mit_dem_echten_f2`.
+# Projekte hängen an echten Kunden aus F2: Jeder Test findet die Kunden 1 bis 9 vor (Fixture
+# `kunden`), darunter 4 = Berger, 7 = Müller und 9 = Schulz.
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from threading import Barrier
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +16,7 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from timbertalk.features.audit import service as audit_service
 from timbertalk.features.customers import service as customers_service
+from timbertalk.features.customers.models import CustomerInput, CustomerUpdate
 from timbertalk.features.projects import service, tools
 from timbertalk.features.projects.models import (
     LONG_TEXT,
@@ -34,11 +32,18 @@ TODAY = date(2026, 11, 25)
 FIRST = 20260001
 
 
+CUSTOMERS = ["Eins", "Zwei", "Drei", "Berger", "Fünf", "Sechs", "Müller", "Acht", "Schulz"]
+
+
+def _create_customers(session: Session) -> None:
+    for number, last_name in enumerate(CUSTOMERS, start=1):
+        customer = customers_service.create_customer(session, CustomerInput(last_name=last_name))
+        assert customer.id == number
+
+
 @pytest.fixture(autouse=True)
-def ohne_f2(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Blendet die Funktionen von F2 aus, falls es sie schon gibt (Übergangsweg von F3)."""
-    monkeypatch.delattr(customers_service, "get_customer", raising=False)
-    monkeypatch.delattr(customers_service, "list_customers", raising=False)
+def kunden(session: Session) -> None:
+    _create_customers(session)
 
 
 # --- Beispieldaten für S-09 / S-12 ----------------------------------------------
@@ -49,7 +54,6 @@ def seed_example_data(session: Session) -> None:
     service.create_project(
         session,
         customer_id=4,
-        customer_name="Berger",
         name="Carport",
         baustelle="Potsdam",
         status="geplant",
@@ -59,32 +63,6 @@ def seed_example_data(session: Session) -> None:
     )
 
 
-def _install_fake_customers(
-    monkeypatch: pytest.MonkeyPatch,
-    customers: dict[int, str],
-    archived: set[int] | None = None,
-) -> None:
-    """Spielt ein fertiges Feature F2 (`customers/service.py`) für Tests der Kopplung nach.
-
-    Wie dort lässt die Liste archivierte Kunden weg, der Einzelabruf liefert sie trotzdem.
-    """
-    hidden = archived or set()
-
-    def fake_customer(customer_id: int):
-        return SimpleNamespace(
-            id=customer_id, name=customers[customer_id], archived=customer_id in hidden
-        )
-
-    def fake_get_customer(_session: Session, customer_id: int):
-        return fake_customer(customer_id) if customer_id in customers else None
-
-    def fake_list_customers(_session: Session):
-        return [fake_customer(cid) for cid in customers if cid not in hidden]
-
-    monkeypatch.setattr(customers_service, "get_customer", fake_get_customer, raising=False)
-    monkeypatch.setattr(customers_service, "list_customers", fake_list_customers, raising=False)
-
-
 # --- Service: Projekte anlegen, suchen, ändern, Status, archivieren -------------
 
 
@@ -92,7 +70,6 @@ def test_projekt_anlegen_und_enddatum_berechnen(session: Session) -> None:
     created = service.create_project(
         session,
         customer_id=4,
-        customer_name="Holzbau Berger",
         name="Carport",
         baustelle="Potsdam",
         status="geplant",
@@ -104,7 +81,7 @@ def test_projekt_anlegen_und_enddatum_berechnen(session: Session) -> None:
 
     assert created.id == FIRST
     assert created.customer_id == 4
-    assert created.customer_name == "Holzbau Berger"
+    assert created.customer_name == "Berger"
     assert created.name == "Carport"
     assert created.baustelle == "Potsdam"
     assert created.status == "geplant"
@@ -155,7 +132,6 @@ def test_projekt_suchen_aendern_und_archivieren(session: Session) -> None:
     p1 = service.create_project(
         session,
         customer_id=4,
-        customer_name="Berger",
         name="Carport",
         baustelle="Potsdam",
         status="geplant",
@@ -163,7 +139,6 @@ def test_projekt_suchen_aendern_und_archivieren(session: Session) -> None:
     p2 = service.create_project(
         session,
         customer_id=7,
-        customer_name="Müller",
         name="Gaube",
         baustelle="Werder",
         status="in_arbeit",
@@ -205,7 +180,7 @@ def test_projekt_suchen_aendern_und_archivieren(session: Session) -> None:
 # --- Schnittstelle S-03 & Kopplung an F2 (Kunden) -------------------------------
 
 
-def test_s03_get_project_und_get_customer_ohne_f2(session: Session) -> None:
+def test_s03_get_project_und_get_customer(session: Session) -> None:
     seed_example_data(session)
 
     project = service.get_project(session, FIRST)
@@ -218,34 +193,20 @@ def test_s03_get_project_und_get_customer_ohne_f2(session: Session) -> None:
     assert service.get_project(session, 999) is None
     assert service.get_project(session, 0) is None
 
-    customer = service.get_customer(session, 4)
-    assert customer is not None
-    assert customer.id == 4
-    assert customer.name == "Berger"
+    assert service.get_customer(session, 4) == service.CustomerInfo(id=4, name="Berger")
     assert service.get_customer(session, 999) is None
 
 
-def test_s03_und_kundenpruefung_mit_f2_service(
-    session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _install_fake_customers(monkeypatch, {4: "Familie Berger", 9: "Zimmerei Schulz"})
-
-    assert service.get_customer(session, 4) == service.CustomerInfo(id=4, name="Familie Berger")
-    assert service.get_customer(session, 999) is None
-
-    # Unbekannter Kunde wird beim Anlegen abgelehnt
+def test_kunde_wird_gegen_f2_geprueft_und_gruppiert(session: Session) -> None:
     with pytest.raises(LookupError, match="Kunde 999"):
         service.create_project(session, customer_id=999, name="Terrasse")
-
-    # Bekannter Kunde bekommt automatisch seinen Namen aus F2
     created = service.create_project(session, customer_id=4, name="Terrasse", baustelle="Berlin")
-    assert created.customer_name == "Familie Berger"
+    assert created.customer_name == "Berger"
 
-    # Kunden-Projekt-Liste zeigt alle F2-Kunden samt ihrer Projekte
+    # Die Kunden-Projekt-Liste zeigt alle Kunden, auch die ohne Projekt, nach Name.
     grouped = service.list_customer_projects(session)
+    assert [entry.customer.name for entry in grouped] == sorted(CUSTOMERS, key=str.casefold)
     by_id = {entry.customer.id: entry for entry in grouped}
-    assert set(by_id) == {4, 9}
     assert [p.id for p in by_id[4].projects] == [created.id]
     assert by_id[9].projects == []
     assert [p.id for p in service.list_projects_for_customer(session, 4)] == [created.id]
@@ -264,7 +225,6 @@ def test_api_projekt_lebenszyklus(client: TestClient) -> None:
         "/api/projects",
         json={
             "customer_id": 4,
-            "customer_name": "Berger",
             "name": "Carport",
             "baustelle": "Potsdam",
             "status": "angefragt",
@@ -302,12 +262,12 @@ def test_api_projekt_lebenszyklus(client: TestClient) -> None:
 
     customers_resp = client.get("/api/projects/customers")
     assert customers_resp.status_code == 200
-    assert customers_resp.json()["customers"] == [{"id": 4, "name": "Berger"}]
+    assert {"id": 4, "name": "Berger"} in customers_resp.json()
 
     by_customer = client.get("/api/projects/by-customer")
     assert by_customer.status_code == 200
-    assert len(by_customer.json()) == 1
-    assert by_customer.json()[0]["projects"][0]["id"] == project_id
+    berger = next(entry for entry in by_customer.json() if entry["customer"]["id"] == 4)
+    assert [item["id"] for item in berger["projects"]] == [project_id]
 
     # Archivieren & wieder einblenden
     archived = client.post(
@@ -391,10 +351,7 @@ def test_werkzeuge_entwurf_bestaetigen_und_verwerfen(session: Session) -> None:
     assert service.get_project(session, created.id).archived is False  # type: ignore[union-attr]
 
 
-def test_werkzeuge_rueckfragen_fehler_und_trefferlimit(
-    session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_werkzeuge_rueckfragen_fehler_und_trefferlimit(session: Session) -> None:
     # Unbekanntes Werkzeug
     unknown = tools.call_tool(session, "gibt_es_nicht", {})
     assert unknown["status"] == "fehler"
@@ -411,8 +368,7 @@ def test_werkzeuge_rueckfragen_fehler_und_trefferlimit(
     assert empty_fields["status"] == "rueckfrage"
     assert empty_fields["rueckfrage"]["feld"] == "felder"
 
-    # Unbekannter Kunde (wenn F2 aktiv) → fehler
-    _install_fake_customers(monkeypatch, {4: "Berger"})
+    # Unbekannter Kunde → fehler
     bad_customer = tools.call_tool(
         session,
         "projekt_anlegen",
@@ -602,31 +558,22 @@ def test_entwurf_nur_einmal(session: Session) -> None:
 
     create_id = service.create_project_draft(session, customer_id=4, name="Gaube")
     created = service.confirm_draft(session, create_id)
-    assert created.customer_name == "Berger"  # ohne F2: der schon bekannte Name
+    assert created.customer_name == "Berger"
     with pytest.raises(ValueError, match="bereits abgeschlossen"):
         service.confirm_draft(session, create_id)
     assert len(service.list_projects(session)) == 2
 
 
-def test_entwurf_nur_mit_kundenname(session: Session) -> None:
-    project = _carport(session)
-    draft_id = service.update_project_draft(session, project.id, {"customer_name": "Familie B."})
-    assert service.confirm_draft(session, draft_id).customer_name == "Familie B."
+def test_altes_projekt_ohne_kunden_in_f2_bleibt_aenderbar(session: Session) -> None:
+    """Projekte aus der Zeit vor F2 können auf eine Nummer zeigen, die es dort nicht gibt."""
+    session.add(Project(id=17, customer_id=70, customer_name="Altkunde", name="Carport"))
+    session.add(Project(id=18, customer_id=71, name="Zaun"))
+    session.commit()
 
-
-def test_projekt_eines_entfernten_kunden_bleibt_aenderbar(
-    session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    project = _carport(session)
-    _install_fake_customers(monkeypatch, {9: "Zimmerei Schulz"})  # Kunde 4 fehlt jetzt
-    updated = service.update_project(
-        session,
-        project.id,
-        {"customer_id": 4, "baustelle": "Werder"},
-    )
-    assert updated.baustelle == "Werder"
-    assert updated.customer_name == "Berger"
+    updated = service.update_project(session, 17, {"customer_id": 70, "baustelle": "Werder"})
+    assert (updated.baustelle, updated.customer_name) == ("Werder", "Altkunde")
+    assert service.get_project(session, 18).customer_name == "Kunde #71"  # type: ignore[union-attr]
+    assert {g.customer.id for g in service.list_customer_projects(session)} >= {70, 71}
 
 
 # --- Versionsnummer gegen stilles Überschreiben ---------------------------------
@@ -714,51 +661,14 @@ def test_aenderungen_stehen_im_protokoll(client: TestClient, session: Session) -
     ]
 
 
-# --- Kunden: ein Name je Nummer, archivierte Kunden, echtes F2 -------------------
+# --- Archivierte und umbenannte Kunden (F2) --------------------------------------
 
 
-def test_ohne_f2_hat_eine_kundennummer_nur_einen_namen(session: Session) -> None:
-    first = service.create_project(session, customer_id=4, name="Carport", customer_name="Müller")
-    with pytest.raises(ValueError, match="schon als „Müller“ bekannt"):
-        service.create_project(session, customer_id=4, name="Gaube", customer_name="Schmidt")
-
-    same = service.create_project(session, customer_id=4, name="Gaube", customer_name="müller")
-    unnamed = service.create_project(session, customer_id=4, name="Zaun")
-    assert same.customer_name == unnamed.customer_name == "Müller"
-    with pytest.raises(ValueError, match="schon als"):
-        service.update_project(session, first.id, {"customer_name": "Schmidt"})
-
-    # Ein anderes Projekt lässt sich nicht an Kunde 4 hängen, wenn der Name nicht passt.
-    other = service.create_project(session, customer_id=7, name="Dach", customer_name="Weber")
-    with pytest.raises(ValueError, match="schon als"):
-        service.update_project(session, other.id, {"customer_id": 4, "customer_name": "Weber"})
-
-
-def test_ohne_f2_name_nachtragen_und_berichtigen(session: Session) -> None:
-    unnamed = service.create_project(session, customer_id=4, name="Carport")
-    assert unnamed.customer_name == "Kunde #4"
-
-    # Der Platzhalter zählt nicht als Name.
-    updated = service.update_project(session, unnamed.id, {"customer_name": "Kunde #4"})
-    assert updated.customer_name == "Kunde #4"
-    named = service.create_project(session, customer_id=4, name="Gaube", customer_name="Muler")
-    assert service.get_project(session, unnamed.id).customer_name == "Muler"  # type: ignore[union-attr]
-
-    # Solange nur ein Projekt den Namen trägt, lässt er sich berichtigen.
-    fixed = service.update_project(session, named.id, {"customer_name": "Müller"})
-    assert fixed.customer_name == "Müller"
-    assert service.get_customer(session, 4) == service.CustomerInfo(id=4, name="Müller")
-
-
-def test_kein_neues_projekt_fuer_archivierte_kunden(
-    session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _install_fake_customers(monkeypatch, {4: "Berger", 9: "Schulz"})
+def test_kein_neues_projekt_fuer_archivierte_kunden(session: Session) -> None:
     project = service.create_project(session, customer_id=4, name="Carport")
     other = service.create_project(session, customer_id=9, name="Dach")
     draft_id = service.create_project_draft(session, customer_id=4, name="Zaun")
-    _install_fake_customers(monkeypatch, {4: "Berger", 9: "Schulz"}, archived={4})
+    customers_service.archive_customer(session, 4)
 
     with pytest.raises(ValueError, match="archiviert"):
         service.create_project(session, customer_id=4, name="Gaube")
@@ -772,26 +682,16 @@ def test_kein_neues_projekt_fuer_archivierte_kunden(
     # Vorhandene Projekte bleiben lesbar und änderbar.
     changed = service.update_project(session, project.id, {"status": "abgeschlossen"})
     assert changed.customer_name == "Berger"
-    assert [c.id for c in service.list_customers(session).customers] == [9]
-    assert {g.customer.id for g in service.list_customer_projects(session)} == {4, 9}
+    assert 4 not in {c.id for c in service.list_customers(session)}
+    assert 4 in {g.customer.id for g in service.list_customer_projects(session)}
 
 
-def test_zusammen_mit_dem_echten_f2(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.undo()  # hier gilt das echte F2, nicht `ohne_f2`
-    if not hasattr(customers_service, "create_customer"):
-        pytest.skip("F2 legt noch keine Kunden an.")
-    from timbertalk.features.customers.models import CustomerInput
-
-    customer = customers_service.create_customer(session, CustomerInput(last_name="Berger"))
-    created = service.create_project(session, customer_id=customer.id, name="Carport")
-    assert created.customer_name == customer.name
-    with pytest.raises(LookupError, match="gibt es nicht"):
-        service.create_project(session, customer_id=customer.id + 1, name="Gaube")
-
-    customers_service.archive_customer(session, customer.id)
-    with pytest.raises(ValueError, match="archiviert"):
-        service.create_project(session, customer_id=customer.id, name="Gaube")
-    assert service.get_project(session, created.id).customer_name == customer.name  # type: ignore[union-attr]
+def test_neuer_kundenname_erscheint_auch_an_alten_projekten(session: Session) -> None:
+    created = service.create_project(session, customer_id=4, name="Carport")
+    changes = CustomerUpdate(last_name="Berger-Schmidt")
+    customers_service.update_customer(session, 4, changes)
+    assert service.get_project(session, created.id).customer_name == "Berger-Schmidt"  # type: ignore[union-attr]
+    assert [p.id for p in service.list_projects(session, text="schmidt")] == [created.id]
 
 
 # --- Projektnummern --------------------------------------------------------------
@@ -887,6 +787,8 @@ def test_wirklich_gleichzeitiges_anlegen(tmp_path: Path) -> None:
         f"sqlite:///{tmp_path / 'gleichzeitig.db'}", connect_args={"check_same_thread": False}
     )
     SQLModel.metadata.create_all(engine)
+    with Session(engine) as setup:
+        _create_customers(setup)
     people = 8
     start = Barrier(people)
 
@@ -938,7 +840,6 @@ def test_entwurf_bleibt_bei_vergebener_nummer_in_der_sitzung(
     [
         ("name", SHORT_TEXT),
         ("baustelle", SHORT_TEXT),
-        ("customer_name", SHORT_TEXT),
         ("notes", LONG_TEXT),
     ],
 )

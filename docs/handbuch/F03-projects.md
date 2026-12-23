@@ -10,16 +10,17 @@
 | `backend/timbertalk/features/projects/service.py` | Geschäftslogik: Projekte suchen, anlegen, ändern, Status setzen, archivieren, S-03 (`get_project`, `get_customer`), Kunden-Gruppierung und Entwürfe (`confirm_draft`, `reject_draft`). |
 | `backend/timbertalk/features/projects/api.py` | REST-Endpunkte unter `/api/projects`. |
 | `backend/timbertalk/features/projects/tools.py` | Fünf KI-Werkzeuge nach S-09 / S-12 (`TOOLS` und `call_tool()`). |
-| `backend/timbertalk/features/projects/test_projects.py` | Tests für Service, S-03 (mit und ohne F2), Endpunkte und alle Werkzeuge. |
+| `backend/timbertalk/features/projects/test_projects.py` | Tests für Service, S-03, die Anbindung an F2, Endpunkte und alle Werkzeuge. |
 | `frontend/features/projects/projects.js` | Reiter „Projekte“: Suche, Filter, Ansicht „Alle Projekte“ und „Nach Kunde“, Formular zum Anlegen/Bearbeiten, Statuswechsel und Archivieren. |
 | `frontend/features/projects/customer-projects.js` | Liste der Projekte eines Kunden und der Baustein `renderCustomerProjects()`; dazu Statusnamen und Zeitraum-Text. |
+| `frontend/features/projects/widgets/active-projects.js` | Dashboard-Widget „Laufende Projekte“ (Status „In Arbeit“, frühestes Ende zuerst, höchstens fünf). |
 
 Außerhalb der Feature-Ordner geändert:
 
 | Datei | Was |
 | --- | --- |
 | `backend/timbertalk/features/accounts/permissions.py` | Recht `projects.manage` (Bereich „Projekte“); Standard: Admin, Chef, Meister, Verwaltung. |
-| `backend/timbertalk/demo.py` | Beispielprojekte „Carport“, „Dachsanierung“, „Dachgaube“; Buchungen und Termine verweisen auf sie. Kann F2 Kunden anlegen (`create_customer`), entstehen auch die Kunden; sonst nimmt ein Beispielprojekt die nächste Kundennummer, an der kein anderer Name hängt. |
+| `backend/timbertalk/demo.py` | Beispielprojekte „Carport“, „Dachsanierung“, „Dachgaube“; Buchungen und Termine verweisen auf sie. Ihre Kunden entstehen über `customers.create_customer()` (F2). |
 | `backend/tests/test_demo.py` | Prüft die Beispielprojekte. |
 | `frontend/style.css` | Abschnitt „Projekte“ (Klassen `projects-…`). Formulare, Knöpfe und Meldungen sind die gemeinsamen Klassen. |
 | `docs/handbuch.md` | Dateiliste und Reiter-Tabelle. |
@@ -35,7 +36,7 @@ Alle Endpunkte verlangen eine Anmeldung. „Recht“ nennt, was zusätzlich nöt
 | --- | --- | --- | --- |
 | `GET /api/projects?text=&customer_id=&status=&include_archived=` | – | `list_projects()` | Sucht und filtert Projekte (standardmäßig ohne archivierte). Die Suche findet auch die Projektnummer, mit oder ohne „Nr.“. |
 | `POST /api/projects` | `projects.manage` | `create_project()` | Legt ein neues Projekt zu einem Kunden an (ohne Kunde: 422). |
-| `GET /api/projects/customers` | – | `list_customers()` | Liefert Kunden für die Auswahl im Frontend (aus F2 ohne archivierte, sonst aus vorhandenen Projekten). |
+| `GET /api/projects/customers` | – | `list_customers()` | Liefert die Kunden aus F2 für die Auswahl im Frontend, ohne archivierte. |
 | `GET /api/projects/by-customer?include_archived=` | – | `list_customer_projects()` | Gruppiert alle Projekte je Kunde. |
 | `GET /api/projects/{project_id}` | – | `get_project()` | Liefert ein einzelnes Projekt (sonst 404). |
 | `PATCH /api/projects/{project_id}` | `projects.manage` | `update_project()` | Ändert die übergebenen Felder eines Projekts. Pflicht: `version`. |
@@ -102,7 +103,7 @@ Die Nummer eines Projekts ist seine `id`: das Geschäftsjahr mit vier laufenden 
 
 ## Längengrenzen
 
-Projektname, Baustelle und Kundenname dürfen `SHORT_TEXT` (200) Zeichen haben, die Notiz
+Projektname und Baustelle dürfen `SHORT_TEXT` (200) Zeichen haben, die Notiz
 `LONG_TEXT` (2000). Geprüft wird in den Eingabeklassen (API: 422), noch einmal im Service (für
 Werkzeuge, Entwürfe und andere Features) und über `maxlength` in den Feldern des Reiters.
 
@@ -145,16 +146,17 @@ Formular geht der Tastaturfokus zurück an die Stelle in der Liste (`focusArchiv
 
 ## Kunden
 
-| Lage | Verhalten beim Speichern |
-| --- | --- |
-| F2 vorhanden, Kunde unbekannt | abgelehnt (`LookupError`) |
-| F2 vorhanden, Kunde archiviert | abgelehnt, solange ein Projekt neu zu ihm kommt |
-| F2 vorhanden | Der Name kommt immer aus F2. |
-| Übergang ohne F2 | Eine Nummer hat nur einen Namen. Ein anderer Name wird abgelehnt (Groß- und Kleinschreibung zählt nicht); der Platzhalter „Kunde #4“ zählt nicht als Name. Berichtigen lässt sich ein Name, solange nur ein Projekt ihn trägt. |
+Kunden gehören F2. F3 benutzt davon nur `id`, `name` und `archived`.
 
-„F2 vorhanden“ heißt: `customers/service.py` hat `get_customer()` und `list_customers()`
-(`customers_from_f2_available()`). F3 benutzt von einem Kunden nur `id`, `name` und `archived`.
-Der Übergangsweg kann entfernt werden, sobald F2 in `main` ist.
+| Lage | Verhalten |
+| --- | --- |
+| Kunde unbekannt | Speichern abgelehnt (`LookupError`) |
+| Kunde archiviert | abgelehnt, solange ein Projekt neu zu ihm kommt; vorhandene Projekte bleiben änderbar |
+| Anzeige | Der Name kommt immer frisch aus F2. |
+| Altes Projekt, dessen Kundennummer es in F2 nicht gibt | zeigt den Namen aus der Spalte `customer_name`, sonst „Kunde #4“ |
+
+Die Spalte `customer_name` hält den Namen beim Speichern fest. Sie stammt aus der Zeit vor F2 und
+wird nur noch für den letzten Fall gelesen; entfernen lässt sie sich erst mit Migrationen.
 
 ## Weg einer typischen Anfrage
 
@@ -165,7 +167,7 @@ Neues Projekt im Reiter „Projekte“ anlegen:
 2. `projects.js` sendet `POST /api/projects` über `sendJson()` aus `shared/api.js`.
 3. `require("projects.manage")` prüft das Recht; dann ruft `create_project()` in `api.py`
    `service.create_project()` auf (über `_run()`).
-4. Der Service prüft Kundennummer (über `customers/service.py`, sobald F2 aktiv ist), Name, Status
+4. Der Service prüft Kundennummer (über `customers/service.py`, F2), Name, Status
    und Zeitraum, berechnet das Enddatum, vergibt die Projektnummer und speichert die Zeile in
    `projects_project`.
 5. Das neue `ProjectInfo` geht als JSON zurück. `projects.js` schließt das Formular, nennt in der
@@ -227,9 +229,7 @@ einmal abschließen; schlägt die Aktion fehl, bleibt er offen.
 
 ## Abhängigkeiten zu anderen Features
 
-- **Ruft auf (optional, über `service.py`):** `timbertalk.features.customers.service` (`get_customer`,
-  `list_customers`), sobald Feature F2 diese Funktionen bereitstellt. Solange F2 noch leer ist,
-  arbeitet F3 übergangsweise mit Kundennummer + optionalem Kundennamen.
+- **Ruft auf:** `timbertalk.features.customers.service` (`get_customer()`, `list_customers()`).
 - **Nutzt:** `accounts` (`require()` aus `deps.py`, Recht in `permissions.py`); die
   Beispieldaten in `demo.py` ruft `create_project()` auf.
 - **Wird aufgerufen von:**
