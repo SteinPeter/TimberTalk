@@ -6,16 +6,13 @@
 // Fahrten werden mit einem Fahrzeug gebucht; der Kilometersatz kommt vom Fahrzeug (F8,
 // Einstellungen → Fahrzeuge und Maschinen).
 
-import { getJson } from "../../../shared/api.js";
+import { getJson, sendJson } from "../../../shared/api.js";
+import { el, field, messageBox } from "../../../shared/dom.js";
 import { can } from "../../../shared/session.js";
 import {
-  el,
-  field,
   formatDate,
   formatEuro,
   formatNumber,
-  messageBox,
-  sendJson,
   today,
   toDecimalText,
 } from "../materials-helpers.js";
@@ -57,32 +54,32 @@ export function render(container) {
     required: "",
     placeholder: "z. B. 2,5",
   });
-  const priceHint = el("p", { class: "materials-hint" });
+  const priceHint = el("p", { class: "form-hint" });
   const materialButton = el(
     "button",
-    { type: "submit", class: "materials-button", disabled: true },
+    { type: "submit", class: "button", disabled: true },
     "Material buchen",
   );
   const materialForm = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Material buchen"),
     field("Material", materialSelect),
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Datum", materialDate),
       field("Menge", materialQuantity),
     ),
     priceHint,
-    el("div", { class: "materials-actions" }, materialButton),
+    el("div", { class: "form-actions" }, materialButton),
     materialMessage,
   );
 
   // --- Fahrt buchen ---
   let vehicles = [];
   const vehicleSelect = el("select", { required: "" });
-  const vehicleHint = el("p", { class: "materials-hint" });
+  const vehicleHint = el("p", { class: "form-hint" });
   const travelDate = el("input", { type: "date", required: "", value: today() });
   const travelKm = el("input", {
     type: "text",
@@ -93,22 +90,22 @@ export function render(container) {
   });
   const travelButton = el(
     "button",
-    { type: "submit", class: "materials-button", disabled: true },
+    { type: "submit", class: "button", disabled: true },
     "Fahrt buchen",
   );
   const travelForm = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Fahrt buchen"),
     field("Fahrzeug", vehicleSelect),
     vehicleHint,
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Datum", travelDate),
       field("Strecke in km", travelKm),
     ),
-    el("div", { class: "materials-actions" }, travelButton),
+    el("div", { class: "form-actions" }, travelButton),
     travelMessage,
   );
 
@@ -117,7 +114,7 @@ export function render(container) {
   const bookingsEmpty = el("p", { class: "empty" }, "Auf dieses Projekt ist noch nichts gebucht.");
   const bookingsTable = el(
     "table",
-    { class: "materials-table" },
+    { class: "table" },
     el(
       "thead",
       {},
@@ -133,7 +130,7 @@ export function render(container) {
     ),
     bookingsBody,
   );
-  const bookingsWrap = el("div", { class: "materials-scroll" }, bookingsTable);
+  const bookingsWrap = el("div", { class: "table-scroll" }, bookingsTable);
 
   const work = el(
     "div",

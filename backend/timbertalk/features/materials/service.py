@@ -6,8 +6,8 @@
 # Meldung ist ein deutscher Satz, den man dem Zimmerer direkt zeigen kann. Wo mehrere Dinge
 # zusammen gebucht werden, wird entweder alles gebucht oder nichts.
 #
-# Das Projekt selbst liegt in F3 (projects). Solange es dessen Service nicht gibt, ist die
-# Projektnummer nur eine Zahl und wird nicht geprüft.
+# Das Projekt selbst liegt in F3 (projects). Solange man über dessen Service kein Projekt
+# nachschlagen kann, ist die Projektnummer nur eine Zahl und wird nicht geprüft.
 #
 # Fahrten: Der Kilometersatz kommt vom Fahrzeug (F8, planning.service.vehicle_rate()). Mit
 # welchem Fahrzeug gefahren wurde, steht in der Tabelle materials_travel_vehicle.
@@ -480,7 +480,8 @@ def list_bookings(session: Session, project_id: int, show_prices: bool = True) -
 def project_costs(session: Session, project_id: int) -> ProjectCosts:
     """Die Kosten eines Projekts in Euro netto. Nur bestätigte Buchungen zählen.
 
-    Die Stunden kommen aus F4 (hours). Solange es dessen Service nicht gibt, sind sie 0.
+    Die Stunden sind noch 0: F4 (hours) bucht zwar Arbeitszeit auf Projekte, aber es ist nicht
+    festgelegt, welcher Stundensatz für welche Person gilt.
     """
     _require_project(project_id)
     material = Decimal(0)

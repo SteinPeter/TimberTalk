@@ -1,6 +1,6 @@
 # F5 – Material, Fahrten und Preise (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F05-materials.md` · **Pate:** Tingyu Li · **Stand:** 2026-11-21
+> **Steckbrief:** `docs/features/F05-materials.md` · **Pate:** Tingyu Li · **Stand:** 2026-11-30
 
 ## Dateien
 
@@ -12,9 +12,9 @@
 | `backend/timbertalk/features/materials/tools.py` | Die vier Werkzeuge nach S-09/S-14 mit einem kleinen eigenen Katalog (`TOOLS`) und `call_tool()`. |
 | `backend/timbertalk/features/materials/test_materials.py` | Tests für Service, Endpunkte und Werkzeuge. |
 | `frontend/features/bookings/sections/materials.js` | Abschnitt „Material und Fahrten“ im Reiter „Buchungen“ (`id` `materials`). |
-| `frontend/features/bookings/materials-helpers.js` | Kleine Helfer: Elemente bauen, Daten senden (`sendJson`), Zahlen und Daten anzeigen. Auch die Abschnitte in „Einstellungen“ benutzen sie. Sie liegt bewusst nicht in `sections/`, dort dürfen nur Abschnitte liegen. |
+| `frontend/features/bookings/materials-helpers.js` | Zahlen und Daten anzeigen (`formatEuro`, `formatNumber`, `formatDate`), das heutige Datum und die Eingabe „2,5“ lesen (`toDecimalText`). Auch die Abschnitte in „Einstellungen“ benutzen sie. Sie liegt bewusst nicht in `sections/`, dort dürfen nur Abschnitte liegen. |
 | `frontend/features/settings/sections/materials-master.js` | Abschnitt „Materialstamm“ im Reiter „Einstellungen“. |
-| `frontend/features/settings/sections/materials-company.js` | Abschnitt „Firma und Bank“ im Reiter „Einstellungen“: Firma, Logo, Bank, Fahrtkosten, Umsatzsteuer und Stundensätze. |
+| `frontend/features/settings/sections/materials-company.js` | Abschnitt „Firma und Bank“ im Reiter „Einstellungen“: Firma, Logo, Bank, Umsatzsteuer und Stundensätze. |
 
 In gemeinsamen Dateien geändert (mit Peter oder Anton abzustimmen):
 
@@ -22,7 +22,11 @@ In gemeinsamen Dateien geändert (mit Peter oder Anton abzustimmen):
 | --- | --- |
 | `frontend/features/bookings/sections.js` | Eine `import`-Zeile und ein Eintrag in `SECTIONS` für den Abschnitt `materials`. `bookings.js` bleibt unverändert (F0e). |
 | `frontend/features/settings/sections.js` | Zwei `import`-Zeilen und zwei Einträge in `SECTIONS` für `materials-company` und `materials-master`. `settings.js` bleibt unverändert (F0e). |
-| `frontend/style.css` | Ein Block am Ende mit Klassen `materials-…` (Formulare, Tabellen, Kostenkasten). Keine neuen Farben. |
+| `frontend/style.css` | Ein Block mit Klassen `materials-…` für das, was es nur hier gibt (Abschnitt, Zahlenspalten, Kostenkasten, Logo, 44 px hohe Auswahllisten). Keine neuen Farben. |
+
+Formulare, Meldungen und Tabellen baut die Oberfläche mit den gemeinsamen Bausteinen: `el()`,
+`field()` und `messageBox()` aus `shared/dom.js`, `getJson()` und `sendJson()` aus `shared/api.js`,
+dazu die Klassen `form-…`, `button…` und `table…` aus `style.css`.
 
 ## Endpunkte
 
@@ -96,7 +100,7 @@ Material buchen im Reiter „Buchungen“:
 
 1. Der Zimmerer gibt die Projektnummer ein, wählt ein Material, ein Datum und eine Menge und
    klickt „Material buchen“. `sections/materials.js` macht aus „2,5“ den Text „2.5“.
-2. `sendJson()` in `materials-helpers.js` schickt `POST /api/materials/bookings/material`.
+2. `sendJson()` in `shared/api.js` schickt `POST /api/materials/bookings/material`.
 3. `book_material()` in `api.py` ruft `service.book_material()` auf (über `_run()`).
 4. Der Service prüft Projektnummer, Menge und Material, holt mit `current_price()` den Preis, der am
    Buchungstag gilt, und speichert eine `Booking`-Zeile mit `status = "confirmed"`.
@@ -139,15 +143,29 @@ noch nicht. Sobald `@werkzeug` aus dem Kern da ist, wird nur der Dekorator in `t
 
 ## Abhängigkeiten zu anderen Features
 
-Keine. Dieses Feature ruft kein anderes Feature auf.
+Dieses Feature ruft auf:
+
+- F8 (`planning.service`): `vehicle_rate()` für den Satz je km, `resource_name()` für den Namen
+  des Fahrzeugs in der Buchungsliste und `vehicles_with_rate()` im Werkzeug `fahrt_buchen`. Der
+  Abschnitt „Material und Fahrten“ holt die Fahrzeuge über `GET /api/planning/resources`.
+- F10 (`accounts/deps.py`): `require()` und `can()` für die Rechte.
 
 Andere rufen dieses auf:
 
 - Team B (S-04, S-05): `list_materials()` und `book_material_draft()`.
 - F7 (Entwurf, Bestätigung): `confirm_draft()`; die `draft_id` ist bis dahin die Nummer des Entwurfs.
-- F9 (Rechnung): `get_company()`, `list_hourly_rates()` und `project_costs()`.
-- `hours` (Stunden) und F3 (Projekte): Sobald deren Services da sind, kommen die Stundenkosten in
-  `project_costs()` und die Prüfung der Projektnummer in `_require_project()` dazu.
+- F13 (`backup`): Stammdaten, Stundensätze, Materialien und Preise für Export und Import.
+- F15 (`holidays`): `get_company()`, um aus der Postleitzahl das Bundesland zu bestimmen.
+- F9 (Rechnung, noch nicht gebaut): vorgesehen sind `get_company()`, `list_hourly_rates()` und
+  `project_costs()`.
+
+Noch offen:
+
+- **Stundenkosten:** `project_costs()` rechnet Stunden mit 0. F4 (`hours`) bucht Arbeitszeit auf
+  Projekte, aber es fehlt die Festlegung, welcher Stundensatz für welche Person gilt, und eine
+  Funktion in `hours.service`, die die Stunden eines Projekts liefert.
+- **Projektnummer prüfen:** `_require_project()` kann erst prüfen, ob es das Projekt gibt, wenn
+  `projects.service` (F3) Projekte nachschlagen kann.
 
 ## Begriffe
 
