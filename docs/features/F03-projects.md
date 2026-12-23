@@ -50,8 +50,8 @@ Im Meeting wird genau das vorgeführt:
    selbst bei offenem Formular den Status in der Liste ändert oder archiviert, kann danach
    trotzdem speichern; bis die Antwort da ist, sind die Bedienelemente des Projekts gesperrt.
 8. **Kunden:** Für einen archivierten Kunden lässt sich kein neues Projekt anlegen und kein
-   vorhandenes zu ihm verschieben. Ohne F2 wird abgelehnt, wenn zu einer bekannten Kundennummer
-   ein anderer Name angegeben wird.
+   vorhandenes zu ihm verschieben, zu einer unbekannten Kundennummer auch nicht. Wird ein Kunde
+   umbenannt, zeigen alle seine Projekte den neuen Namen.
 9. **Protokoll (F11):** Jede Änderung steht mit lesbarem Namen im Änderungsprotokoll.
 10. **Projektnummer:** Ein neues Projekt bekommt die nächste freie Nummer seines
     Geschäftsjahres (`20260001`, `20260002`, …; ab Januar 2027 `20270001`). Es zählt der Tag des
@@ -62,15 +62,14 @@ Im Meeting wird genau das vorgeführt:
 11. **Eingaben schützen:** „Bearbeiten“, „Neues Projekt“ und „Abbrechen“ verwerfen ein geändertes
     Formular erst nach Rückfrage. Wer das Ende leert, leert auch die Dauer. Texte haben
     Höchstlängen (200 Zeichen, Notiz 2000).
-12. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
+12. **Dashboard (F12):** Das Widget „Laufende Projekte“ zeigt die Projekte „In Arbeit“ mit Kunde,
+    Zeitraum und Baustelle.
+13. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## Nicht dabei
 
-- **Kunden anlegen oder pflegen:** Gehört zu F2 (`customers`). Sobald `customers/service.py`
-  `get_customer()` und `list_customers()` bereitstellt, nutzt F3 diese automatisch und prüft jede
-  Kundennummer gegen F2. Bis dahin ist eine gültige Kundennummer (ab 1) Pflicht.
-- **Löschschutz für Kunden mit Projekten:** Löscht F2 einen archivierten Kunden endgültig,
-  behalten seine Projekte die Nummer. Wer das verhindert, ist mit F2 abzustimmen.
+- **Kunden anlegen oder pflegen:** Gehört zu F2 (`customers`). F3 benutzt nur dessen
+  `get_customer()` und `list_customers()`. Dass kein Kunde mit Projekten gelöscht wird, prüft F2.
 - **Kundenreiter selbst ändern:** Der Ordner `frontend/features/customers/` gehört zu F2. Für
   „Kundenliste zeigt die Projekte“ stellt F3 den Baustein `renderCustomerProjects()` in
   `customer-projects.js`, die Service-Funktionen `list_projects_for_customer()` und
@@ -78,7 +77,6 @@ Im Meeting wird genau das vorgeführt:
 - **Projektnummern in anderen Features prüfen:** Buchungen (F4, F5) und Termine (F8) speichern
   weiterhin nur die Nummer, auch eine frei eingetippte; das ändern die Features selbst. Neue
   Projektnummern wie `20260001` treffen alte kleine Nummern nicht.
-- **Dashboard-Widget für Projekte:** Der Steckbrief F12 erwartet es von F3; es ist noch offen.
 - **Gemeinsamer Werkzeugkatalog (`@werkzeug`) und Bestätigungskarte:** Kommen mit AP-0.5 / F7
   (`drafts`). Bis dahin hat F3 einen eigenen kleinen Katalog `TOOLS` nach S-09 und eine eigene
   Entwurfstabelle `projects_draft` mit `confirm_draft()` und `reject_draft()`.
@@ -96,9 +94,8 @@ Im Meeting wird genau das vorgeführt:
 
 - **Archivieren statt Löschen:** Projekte werden über ein Kennzeichen `archived` ausgeblendet,
   nicht aus der Datenbank entfernt – damit spätere Buchungen und Rechnungen ihren Bezug behalten.
-- **Übergangs-Kopplung an F2 (`customers/service.py`):** F3 liest Kunden ausschließlich über
-  `customers/service.py` (nie aus fremden Tabellen). Solange F2 noch leer ist, greift ein kleiner
-  Übergangsweg, der automatisch verschwindet, sobald F2 `get_customer()` anbietet.
+- **Ein Kunde, ein Name:** Den Kundennamen holt F3 bei jeder Anzeige frisch über
+  `customers/service.py` (nie aus fremden Tabellen).
 - **Sprechende Projektnummer:** Die Nummer (`id`) ist eine ganze Zahl aus Geschäftsjahr und
   vier laufenden Stellen. So sortiert sie sich zeitlich und passt in die Zahlenfelder der anderen
   Features. Das Geschäftsjahr beginnt im Januar (`FISCAL_YEAR_START_MONTH` in `service.py`).

@@ -15,6 +15,7 @@
 | `frontend/features/planning/widgets/absence-requests.js` | Widget „Offene Urlaubsanträge“ (Recht `calendar.approve_absence`); nur, wenn Anträge offen sind. |
 | `frontend/features/planning/widgets/my-week.js` | Widget „Meine nächsten Termine“. |
 | `frontend/features/bookings/widgets/hours-today.js` | Widget „Stunden heute“ (Recht `hours.book_own`); nur, solange heute etwas zu bestätigen ist. |
+| `frontend/features/projects/widgets/active-projects.js` | Widget „Laufende Projekte“: Projekte „In Arbeit“, höchstens fünf (F3). |
 
 Geändert: `backend/tests/test_health.py` (der Text „TimberTalk läuft“ steht jetzt im Widget),
 `audit/middleware.py` (`/api/dashboard/layout` wird nicht protokolliert), `frontend/style.css`
