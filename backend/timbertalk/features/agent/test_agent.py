@@ -1,4 +1,4 @@
-# Tests für das Feature „Spracheingabe und Chat“ (F17) – ohne KI, gegen den Platzhalter.
+# Tests für das Feature „Spracheingabe und Chat“ (F8) – ohne KI, gegen den Platzhalter.
 # Geprüft werden die Schnittstelle S-17 (message, confirm), das Gespräch je Konto, die
 # Aktionskarten und der Name des Assistenten.
 

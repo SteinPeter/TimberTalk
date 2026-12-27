@@ -1,4 +1,4 @@
-# Tabellen des Features „Spracheingabe und Chat“ (F17) als SQLModel-Klassen, dazu die Formen der
+# Tabellen des Features „Spracheingabe und Chat“ (F8) als SQLModel-Klassen, dazu die Formen der
 # Anfragen und Antworten. Die deutschen Feldnamen stehen so in der Schnittstelle S-17.
 # Mengen stehen als Dezimal-Text („2.5“) in `args`, nie als float.
 

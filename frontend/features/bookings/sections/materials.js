@@ -292,7 +292,7 @@ export function render(container) {
   materialQuantity.addEventListener("input", updateButtons);
   travelKm.addEventListener("input", updateButtons);
   vehicleSelect.addEventListener("change", updateButtons);
-  window.addEventListener(BOOKED_EVENT, loadProject); // im Chat gebucht (F17)
+  window.addEventListener(BOOKED_EVENT, loadProject); // im Chat gebucht (F8)
 
   materialForm.addEventListener("submit", async (event) => {
     event.preventDefault();

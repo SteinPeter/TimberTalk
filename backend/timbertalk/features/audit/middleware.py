@@ -28,7 +28,7 @@ SKIP_PATHS = {
     "/api/accounts/logout",
     "/api/notifications/read-all",
     "/api/dashboard/layout",  # die eigene Startseite – keine Änderung am Betrieb
-    # F17: Reden ändert nichts, und Gespräche sind privat. /api/agent/confirm steht im Protokoll.
+    # F8: Reden ändert nichts, und Gespräche sind privat. /api/agent/confirm steht im Protokoll.
     "/api/agent/message",
     "/api/agent/transcribe",
 }

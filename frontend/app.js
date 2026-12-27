@@ -63,7 +63,7 @@ if (reachable && account === null) {
   startTabs(REITER.filter((reiter) => !reiter.permission || can(reiter.permission)));
   sideMenu();
   if (account) {
-    mountAgent(); // Sprachknopf und Chat über allen Reitern (F17)
+    mountAgent(); // Sprachknopf und Chat über allen Reitern (F8)
   }
 }
 

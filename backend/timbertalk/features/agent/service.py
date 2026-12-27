@@ -1,4 +1,4 @@
-# Die Logik des Features „Spracheingabe und Chat“ (F17) als einfache Funktionen: Gespräche je Konto
+# Die Logik des Features „Spracheingabe und Chat“ (F8) als einfache Funktionen: Gespräche je Konto
 # speichern, Eingaben an den Agenten geben, Aktionskarten bestätigen oder verwerfen, Name des
 # Assistenten. Was ein Satz bedeutet, entscheidet nicht diese Datei, sondern der Agent – bis AP-4.4
 # ist das placeholder.py.

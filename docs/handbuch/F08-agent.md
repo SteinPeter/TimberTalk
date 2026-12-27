@@ -1,6 +1,6 @@
-# F17 – Spracheingabe und Chat (Handbuch-Kapitel)
+# F8 – Spracheingabe und Chat (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F17-agent.md` · **Pate:** Tingyu Li, Yuchen Guan · **Stand:** 2026-12-27 · im PM-Tool: F8, AP-1.12
+> **Steckbrief:** `docs/features/F08-agent.md` · **Pate:** Tingyu Li, Yuchen Guan · **Stand:** 2026-12-27 · **Arbeitspaket:** AP-1.12
 
 ## Dateien
 
@@ -107,7 +107,7 @@ ziehen um, sobald F7 gemeinsame Entwürfe (S-10) hat.
 
 - F5 `materials.service`: `list_materials()`, `get_material()`, `book_material()`.
 - F3 `projects.service`: `list_projects()`, `get_project()`.
-- F10 `accounts`: `service.has_permission()`, `current_account` und `require()` aus `deps.py`.
+- Konten `accounts`: `service.has_permission()`, `current_account` und `require()` aus `deps.py`.
 
 ## Begriffe
 

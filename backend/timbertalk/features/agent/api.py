@@ -1,10 +1,10 @@
-# Die Endpunkte des Features „Spracheingabe und Chat“ (F17) unter /api/agent.
+# Die Endpunkte des Features „Spracheingabe und Chat“ (F8) unter /api/agent.
 # Ein Endpunkt nimmt die Anfrage an, ruft eine Funktion aus service.py auf und gibt das Ergebnis
 # zurück – sonst nichts. Meldet der Service einen Fehler, wird daraus eine Antwort mit Text.
 # /message und /confirm sind die Schnittstelle S-17. /transcribe und der Stand (GET) ergänzen sie
 # für die Oberfläche: Text vor dem Absenden prüfen, Gespräch auf jedem Gerät weiterführen.
 #
-# Rechte (F10): Chatten darf jedes angemeldete Konto, jedes sieht nur sein eigenes Gespräch. Was
+# Rechte: Chatten darf jedes angemeldete Konto, jedes sieht nur sein eigenes Gespräch. Was
 # eine Karte bucht, prüft der Service. Den Namen ändert, wer Firmendaten ändern darf.
 # /message und /transcribe stehen nicht im Änderungsprotokoll (audit/middleware.py): Sie ändern
 # nichts am Betrieb, und Gespräche gehen andere nichts an. /confirm steht darin.

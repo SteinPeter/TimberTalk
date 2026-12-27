@@ -1,4 +1,4 @@
-// Die Aufnahme mit dem Mikrofon (F17). Aufgenommen wird nur zwischen start() und stop(): Erst
+// Die Aufnahme mit dem Mikrofon (F8). Aufgenommen wird nur zwischen start() und stop(): Erst
 // start() fragt den Browser nach dem Mikrofon, stop() gibt es wieder frei. Es gibt kein
 // Mithören und kein Aktivierungswort (LK-11).
 //

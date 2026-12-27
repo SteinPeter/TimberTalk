@@ -1,4 +1,4 @@
-// Der Assistent (Feature F17): Sprachknopf und Chat über allen Reitern. app.js ruft nach der
+// Der Assistent (Feature F8): Sprachknopf und Chat über allen Reitern. app.js ruft nach der
 // Anmeldung mountAgent() auf.
 // - Handy: großer Sprachknopf unten in der Mitte. Antippen (und zum Beenden noch einmal) oder
 //   gedrückt halten. Nach der Aufnahme öffnet sich der Chat mit dem erkannten Text zum Prüfen.

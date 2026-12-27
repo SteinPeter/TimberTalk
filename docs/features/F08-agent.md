@@ -1,7 +1,7 @@
-# F17 – Spracheingabe und Chat (Oberfläche für Handy und PC)
+# F8 – Spracheingabe und Chat (Oberfläche für Handy und PC)
 
-> Im PM-Tool heißt dieses Feature **F8 (AP-1.12)**. Die Nummer F8 trägt im Repository schon der
-> Kalender (`F08-planning.md`), deshalb hier F17 – wie AP-1.13, das hier F16 ist.
+> Arbeitspaket AP-1.12. Die Nummern folgen dem PM-Tool; der Kalender liegt aus früherer Zählung noch
+> unter `F08-planning.md`.
 
 ## Ziel
 

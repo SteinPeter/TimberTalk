@@ -1,4 +1,4 @@
-# Die festen Texte des Assistenten (F17). Sein Name steht in den Einstellungen des Betriebs und
+# Die festen Texte des Assistenten (F8). Sein Name steht in den Einstellungen des Betriebs und
 # wird hier eingesetzt. Die Anweisungen für das Sprachmodell kommen mit dem Agenten (AP-4.4) dazu.
 
 DEFAULT_NAME = "Assistent"

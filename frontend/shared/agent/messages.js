@@ -1,4 +1,4 @@
-// Eine Zeile im Chat (F17): Sprechblase, Rückfrage mit Antwort-Knöpfen oder Aktionskarte.
+// Eine Zeile im Chat (F8): Sprechblase, Rückfrage mit Antwort-Knöpfen oder Aktionskarte.
 // Alles aus der API kommt über el() als Text in die Seite, nie als HTML.
 
 import { el } from "../dom.js";

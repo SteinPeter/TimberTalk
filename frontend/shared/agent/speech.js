@@ -1,4 +1,4 @@
-// Antworten vorlesen (F17, freiwillig): mit der Stimme, die das Gerät selbst mitbringt. Stimmen,
+// Antworten vorlesen (F8, freiwillig): mit der Stimme, die das Gerät selbst mitbringt. Stimmen,
 // die den Text erst an einen Dienst im Internet schicken, werden nicht benutzt.
 
 const KEY = "timbertalk.agent.speak";

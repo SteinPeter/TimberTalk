@@ -1,4 +1,4 @@
-// Bewahrt eine Aufnahme im Browser auf, bis sie sicher beim Server ist (F17). Bricht auf der
+// Bewahrt eine Aufnahme im Browser auf, bis sie sicher beim Server ist (F8). Bricht auf der
 // Baustelle das Netz weg, geht so nichts verloren – auch nicht, wenn die Seite neu lädt.
 // Je Konto höchstens eine Aufnahme; nach dem Senden oder Löschen ist sie weg.
 // IndexedDB ist die kleine Datenbank des Browsers; localStorage kann keine Tonaufnahmen.

@@ -1,4 +1,4 @@
-// Der Abschnitt „Assistent“ im Reiter „Einstellungen“ (Feature F17): wie der Assistent im ganzen
+// Der Abschnitt „Assistent“ im Reiter „Einstellungen“ (Feature F8): wie der Assistent im ganzen
 // Betrieb heißt. Mit diesem Namen begrüßt er im Chat. Sichtbar mit „finance.edit“ (wer auch die
 // Firmendaten ändern darf). Eingetragen in settings/sections.js.
 
