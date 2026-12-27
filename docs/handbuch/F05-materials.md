@@ -46,7 +46,7 @@ dazu die Klassen `form-…`, `button…` und `table…` aus `style.css`.
 | `POST /api/materials/bookings/travel` | `book_travel()` | Bucht eine Fahrt (km), zählt sofort zu den Kosten. |
 | `GET /api/materials/projects/{id}/costs` | `project_costs()` | Kosten eines Projekts: Stunden, Material, Fahrten, Summe (netto). |
 
-**Fahrten (seit F8):** Der Satz je km kommt vom Fahrzeug (`planning.service.vehicle_rate()`),
+**Fahrten:** Der Satz je km kommt vom Fahrzeug (`planning.service.vehicle_rate()`),
 nicht mehr aus den Firmendaten. `book_travel()` und `book_travel_draft()` nehmen eine `vehicle_id`
 (ohne: das einzige Fahrzeug mit Satz). Mit welchem Fahrzeug gefahren wurde, steht in der neuen
 Tabelle `materials_travel_vehicle` (`booking_id`, `vehicle_id`) – eine eigene Tabelle statt einer
@@ -56,7 +56,7 @@ Spalte, damit bestehende Datenbanken ohne Migration weiterlaufen. Die Spalte
 `fahrzeug_id` und fragt bei mehreren Fahrzeugen nach. Im Abschnitt „Material und Fahrten“ wählt
 man das Fahrzeug.
 
-**Rechte (seit F10):** Preise, Stundensätze, Firmendaten und Projektkosten sieht nur, wer
+**Rechte:** Preise, Stundensätze, Firmendaten und Projektkosten sieht nur, wer
 `finance.view` hat, ändern nur `finance.edit`; buchen braucht `bookings.create`. Ohne
 `finance.view` liefern `list_materials()` und `list_bookings()` (Parameter `show_prices=False`)
 keine Preise und Beträge, und der Abschnitt „Buchungen“ blendet sie aus. Die Antwort der beiden
@@ -155,20 +155,20 @@ noch nicht. Sobald `@werkzeug` aus dem Kern da ist, wird nur der Dekorator in `t
 
 Dieses Feature ruft auf:
 
-- F8 (`planning.service`): `vehicle_rate()` für den Satz je km, `resource_name()` für den Namen
+- Kalender (`planning.service`): `vehicle_rate()` für den Satz je km, `resource_name()` für den Namen
   des Fahrzeugs in der Buchungsliste und `vehicles_with_rate()` im Werkzeug `fahrt_buchen`. Der
   Abschnitt „Material und Fahrten“ holt die Fahrzeuge über `GET /api/planning/resources`.
 - F3 (`projects.service`): `get_project()` prüft die Projektnummer, `list_projects()` liefert die
   Auswahl für die Rückfrage der Werkzeuge. Der Abschnitt „Material und Fahrten“ holt die Projekte
   über `GET /api/projects`.
-- F10 (`accounts/deps.py`): `require()` und `can()` für die Rechte.
+- Konten (`accounts/deps.py`): `require()` und `can()` für die Rechte.
 
 Andere rufen dieses auf:
 
 - Team B (S-04, S-05): `list_materials()` und `book_material_draft()`.
 - F7 (Entwurf, Bestätigung): `confirm_draft()`; die `draft_id` ist bis dahin die Nummer des Entwurfs.
-- F13 (`backup`): Stammdaten, Stundensätze, Materialien und Preise für Export und Import.
-- F15 (`holidays`): `get_company()`, um aus der Postleitzahl das Bundesland zu bestimmen.
+- Datensicherung (`backup`): Stammdaten, Stundensätze, Materialien und Preise für Export und Import.
+- Feiertage (`holidays`): `get_company()`, um aus der Postleitzahl das Bundesland zu bestimmen.
 - F9 (Rechnung, noch nicht gebaut): vorgesehen sind `get_company()`, `list_hourly_rates()` und
   `project_costs()`.
 

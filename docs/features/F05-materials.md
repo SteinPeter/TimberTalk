@@ -9,7 +9,7 @@ Projektkosten. Lastenheft LA-19 und LA-11, Schnittstellen S-04, S-05 und S-14.
 
 In den Einstellungen legt er Materialien an, trägt ihre Preise mit dem Datum ein, ab dem sie
 gelten, und hinterlegt die Stammdaten der Abrechnung: Firma, Logo, Bank, Stundensätze und
-Umsatzsteuer. Der Satz je km steht beim Fahrzeug (Einstellungen → Fahrzeuge und Maschinen, F8). Im Reiter „Buchungen“ wählt er ein Projekt, bucht Material und Fahrten
+Umsatzsteuer. Der Satz je km steht beim Fahrzeug (Einstellungen → Fahrzeuge und Maschinen). Im Reiter „Buchungen“ wählt er ein Projekt, bucht Material und Fahrten
 darauf und sieht sofort die Gesamtkosten und die Liste aller Buchungen. Die KI kann dasselbe über
 vier Werkzeuge tun; was sie bucht, ist erst ein Entwurf, den der Zimmerer bestätigt.
 
@@ -21,7 +21,7 @@ Im Meeting wird genau das vorgeführt:
    mit verschiedenen Gültigkeitsdaten. Gebucht wird zum Preis, der am Buchungstag gilt.
 2. **Stammdaten der Abrechnung (LA-11):** Firma, Adresse, Logo, Bank (Name, IBAN, BIC), Stundensätze
    und Umsatzsteuer lassen sich eintragen, speichern und nach dem Neuladen wieder sehen. Der Satz
-   für Fahrten wird seit F8 je Fahrzeug eingetragen.
+   für Fahrten wird je Fahrzeug eingetragen.
 3. **Buchen über die Oberfläche (LA-19):** Fünf Material- und Fahrtbuchungen auf ein Projekt landen
    mit den richtigen Werten in der Liste, und die Gesamtkosten (netto) stimmen auf den Cent.
 4. **Services für Team B:** `list_materials()` (S-04) und `book_material_draft()` (S-05) laufen
