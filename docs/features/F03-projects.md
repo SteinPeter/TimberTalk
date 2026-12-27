@@ -43,7 +43,7 @@ Im Meeting wird genau das vorgeführt:
 5. **Zentrale Datenbank (LS-03):** Alle Projekte liegen in derselben lokalen SQLite-Datenbank.
    Ein Eintrag von einem anderen Gerät erscheint, sobald man auf den Reiter „Projekte“ oder in das
    Browser-Fenster zurückkehrt – ohne die Seite neu zu laden.
-6. **Rechte (F10):** Ohne das Recht `projects.manage` zeigt der Reiter keine Knöpfe zum Ändern,
+6. **Rechte:** Ohne das Recht `projects.manage` zeigt der Reiter keine Knöpfe zum Ändern,
    und die API lehnt Anlegen, Ändern, Statuswechsel und Archivieren mit 403 ab.
 7. **Kein stilles Überschreiben:** Zwei Browser öffnen dasselbe Projekt und speichern
    nacheinander – die zweite Änderung wird mit einer verständlichen Meldung abgelehnt (409). Wer
@@ -52,7 +52,7 @@ Im Meeting wird genau das vorgeführt:
 8. **Kunden:** Für einen archivierten Kunden lässt sich kein neues Projekt anlegen und kein
    vorhandenes zu ihm verschieben, zu einer unbekannten Kundennummer auch nicht. Wird ein Kunde
    umbenannt, zeigen alle seine Projekte den neuen Namen.
-9. **Protokoll (F11):** Jede Änderung steht mit lesbarem Namen im Änderungsprotokoll.
+9. **Protokoll:** Jede Änderung steht mit lesbarem Namen im Änderungsprotokoll.
 10. **Projektnummer:** Ein neues Projekt bekommt die nächste freie Nummer seines
     Geschäftsjahres (`20260001`, `20260002`, …; ab Januar 2027 `20270001`). Es zählt der Tag des
     Anlegens, bei KI-Entwürfen der Tag der Bestätigung. Archivierte Projekte zählen mit, keine
@@ -62,7 +62,7 @@ Im Meeting wird genau das vorgeführt:
 11. **Eingaben schützen:** „Bearbeiten“, „Neues Projekt“ und „Abbrechen“ verwerfen ein geändertes
     Formular erst nach Rückfrage. Wer das Ende leert, leert auch die Dauer. Texte haben
     Höchstlängen (200 Zeichen, Notiz 2000).
-12. **Dashboard (F12):** Das Widget „Laufende Projekte“ zeigt die Projekte „In Arbeit“ mit Kunde,
+12. **Dashboard:** Das Widget „Laufende Projekte“ zeigt die Projekte „In Arbeit“ mit Kunde,
     Zeitraum und Baustelle.
 13. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
@@ -74,7 +74,7 @@ Im Meeting wird genau das vorgeführt:
   „Kundenliste zeigt die Projekte“ stellt F3 den Baustein `renderCustomerProjects()` in
   `customer-projects.js`, die Service-Funktionen `list_projects_for_customer()` und
   `list_customer_projects()` sowie die Ansicht „Nach Kunde“ im Reiter „Projekte“ bereit.
-- **Projektnummern in anderen Features prüfen:** Buchungen (F4, F5) und Termine (F8) speichern
+- **Projektnummern in anderen Features prüfen:** Buchungen (F4, F5) und Termine im Kalender speichern
   weiterhin nur die Nummer, auch eine frei eingetippte; das ändern die Features selbst. Neue
   Projektnummern wie `20260001` treffen alte kleine Nummern nicht.
 - **Gemeinsamer Werkzeugkatalog (`@werkzeug`) und Bestätigungskarte:** Kommen mit AP-0.5 / F7

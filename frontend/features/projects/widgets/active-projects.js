@@ -1,4 +1,4 @@
-// Widget „Laufende Projekte“ für das Dashboard (Feature F3/F12): die Projekte mit dem Status
+// Widget „Laufende Projekte“ für das Dashboard (Feature F3): die Projekte mit dem Status
 // „In Arbeit“, zuerst die, die am frühesten fertig sein sollen.
 // Bauplan eines Widgets: siehe frontend/features/start/start.js.
 

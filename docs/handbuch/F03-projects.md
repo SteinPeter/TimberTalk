@@ -43,8 +43,8 @@ Alle Endpunkte verlangen eine Anmeldung. „Recht“ nennt, was zusätzlich nöt
 | `PATCH /api/projects/{project_id}/status` | `projects.manage` | `set_project_status()` | Setzt den Status eines Projekts. Pflicht: `version`. |
 | `POST /api/projects/{project_id}/archive` | `projects.manage` | `archive_project()` | Archiviert ein Projekt (`archived: true`) oder stellt es wieder her (`archived: false`). Pflicht: `version`. |
 
-Jeder ändernde Endpunkt hat ein `summary`; unter diesem Namen steht er im Änderungsprotokoll
-(F11), zum Beispiel „Projekt anlegen“.
+Jeder ändernde Endpunkt hat ein `summary`; unter diesem Namen steht er im Änderungsprotokoll,
+zum Beispiel „Projekt anlegen“.
 
 Fehler aus dem Service werden in `api.py` über `_run()` übersetzt: `LookupError` → 404,
 `OutdatedProjectError` → 409, sonstige `ValueError` → 422, jeweils mit deutschem Fehlertext.
