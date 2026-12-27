@@ -7,6 +7,7 @@
 // erscheint nur, wenn das Konto dieses Recht hat (bei einer Liste: eines davon).
 
 import { REITER } from "./reiter.js";
+import { mountAgent } from "./shared/agent/agent.js";
 import { sendJson } from "./shared/api.js";
 import { avatar, el, lastName, menuButton, openSettings } from "./shared/dom.js";
 import { loadLoginInfo, renderFirstPassword, renderLogin } from "./shared/login.js";
@@ -61,6 +62,9 @@ if (reachable && account === null) {
   }
   startTabs(REITER.filter((reiter) => !reiter.permission || can(reiter.permission)));
   sideMenu();
+  if (account) {
+    mountAgent(); // Sprachknopf und Chat über allen Reitern (F17)
+  }
 }
 
 function showLogin(info) {
