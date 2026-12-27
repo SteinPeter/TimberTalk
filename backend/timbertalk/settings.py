@@ -1,5 +1,5 @@
 # Einstellungen des Backends. Die Werte kommen aus der Umgebung oder aus backend/.env.
-# Ist TimberTalk mit dem Installationsprogramm installiert (F16), liegen Daten und Einstellungen
+# Ist TimberTalk mit dem Installationsprogramm installiert, liegen Daten und Einstellungen
 # außerhalb des Programmordners – so überstehen sie jedes Update.
 
 import os

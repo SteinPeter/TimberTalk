@@ -1,4 +1,4 @@
-# Die Logik des Features „Installation, Handy-Zugang und lokale KI“ (F16) als einfache Funktionen.
+# Die Logik des Features „Installation, Handy-Zugang und lokale KI“ als einfache Funktionen.
 # Die Einzelheiten stehen in eigenen Dateien: vpn.py (Handy-Zugang), hardware.py (Prüfung),
 # ollama.py (lokale KI), updates.py (Kopie vor einem Update), processes.py (Hilfsprogramme).
 # Fehler: ValueError – die Angabe passt nicht (422), LookupError – gibt es nicht (404).

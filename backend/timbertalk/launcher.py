@@ -1,4 +1,4 @@
-# Der Start des installierten Programms (F16): Server, kleines Fenster, Handy-Zugang, lokale KI und
+# Der Start des installierten Programms: Server, kleines Fenster, Handy-Zugang, lokale KI und
 # das CAD-Modul (Modul B). Beim Entwickeln genügt weiter `uv run timbertalk` (main.py).
 #
 #   TimberTalk                 startet alles und öffnet den Browser; läuft es schon, nur den Browser

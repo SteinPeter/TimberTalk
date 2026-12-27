@@ -1,4 +1,4 @@
-# F16 – Installation, Handy-Zugang und lokale KI
+# Installation, Handy-Zugang und lokale KI
 
 ## Ziel
 
@@ -45,7 +45,7 @@ Im Meeting wird genau das vorgeführt:
 ## Neues Konzept fürs Team
 
 VPN (WireGuard) mit Schlüsselpaaren, PyInstaller (ein Programm mit eigenem Python), Wächter-Prozess.
-Alles im Handbuch-Kapitel `docs/handbuch/F16-installation.md`.
+Alles im Handbuch-Kapitel `docs/handbuch/installation.md`.
 
 ## Reiter
 

@@ -1,7 +1,7 @@
-# Die Endpunkte des Features „Installation, Handy-Zugang und lokale KI“ (F16) unter /api/setup.
+# Die Endpunkte des Features „Installation, Handy-Zugang und lokale KI“ unter /api/setup.
 # Ein Endpunkt nimmt die Anfrage an, ruft eine Funktion aus service.py auf und gibt das Ergebnis
 # zurück – sonst nichts. Alle verlangen das Recht „setup.manage“ (Voreinstellung: Admin, Chef).
-# `summary` an den ändernden Endpunkten ist der Name im Änderungsprotokoll (F11).
+# `summary` an den ändernden Endpunkten ist der Name im Änderungsprotokoll.
 # Das Objekt `router` muss bleiben: load_features() hängt es an die App.
 # ruff: noqa: B008 – FastAPI erwartet Depends(...) als Standardwert, siehe materials/api.py.
 

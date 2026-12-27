@@ -1,4 +1,4 @@
-# Tests für das Feature „Installation, Handy-Zugang und lokale KI“ (F16).
+# Tests für das Feature „Installation, Handy-Zugang und lokale KI“.
 # Kein Test öffnet einen Port nach außen oder lädt etwas aus dem Internet: Das VPN-Programm fehlt
 # hier absichtlich, und Ollama wird von einem kleinen Server auf diesem Rechner nachgespielt.
 

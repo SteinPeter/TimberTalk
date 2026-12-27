@@ -1,4 +1,4 @@
-# Die Hardware-Prüfung (F16, LS-08): Wie viel Speicher hat die Grafikkarte, und welcher KI-Modus
+# Die Hardware-Prüfung (LS-08): Wie viel Speicher hat die Grafikkarte, und welcher KI-Modus
 # passt dazu? Jede Abfrage kann fehlen oder scheitern – dann gilt „nichts gefunden“, und
 # vorgeschlagen wird der Abo-Modus, der auf jedem Büro-PC läuft.
 

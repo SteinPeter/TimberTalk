@@ -1,4 +1,4 @@
-// Der Abschnitt „Handy verbinden“ im Reiter „Einstellungen“ (Feature F16): den Zugang für Handys
+// Der Abschnitt „Handy verbinden“ im Reiter „Einstellungen“: den Zugang für Handys
 // einschalten, ein Handy mit QR-Code einrichten und wieder entfernen. Der Zugang läuft über ein
 // VPN (WireGuard). Nur mit dem Recht „setup.manage“. Eingetragen in settings/sections.js.
 

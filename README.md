@@ -27,7 +27,7 @@ Start entsteht nur das Konto `admin` mit Passwort `admin`, das man bei der erste
 
 **Installationsprogramme** für Windows, Linux und macOS baut `packaging/build.py`; darin sind
 Demo-Modus und Beispieldaten von selbst aus. Wie das geht und wie Handys Zugang bekommen, steht in
-`docs/handbuch/F16-installation.md`.
+`docs/handbuch/installation.md`.
 
 Passwort des einzigen Admin-Kontos vergessen? Direkt am Rechner im Betrieb (im Ordner `backend/`):
 

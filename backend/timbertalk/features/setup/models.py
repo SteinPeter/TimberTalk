@@ -1,4 +1,4 @@
-# Tabellen des Features „Installation, Handy-Zugang und lokale KI“ (F16) sowie die Eingabe- und
+# Tabellen des Features „Installation, Handy-Zugang und lokale KI“ sowie die Eingabe- und
 # Antwortklassen. Alle Tabellennamen beginnen mit `setup_`.
 #
 # Private Schlüssel stehen in keiner Tabelle: Der des Servers liegt in einer geschützten Datei

@@ -1,4 +1,4 @@
-# Hilfsprogramme (VPN, lokale KI) starten und sicher wieder beenden (F16).
+# Hilfsprogramme (VPN, lokale KI) starten und sicher wieder beenden.
 #
 # Jedes Hilfsprogramm läuft unter einem „Wächter“: Das ist TimberTalk selbst, gestartet mit
 # `--waechter`. Er wartet auf das Ende seiner Eingabe. Endet TimberTalk, auch durch einen Absturz,

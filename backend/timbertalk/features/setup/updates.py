@@ -1,4 +1,4 @@
-# Update ohne Datenverlust (F16, LS-13): Vor dem ersten Start einer neuen Version wird die Datenbank
+# Update ohne Datenverlust (LS-13): Vor dem ersten Start einer neuen Version wird die Datenbank
 # kopiert. Der Programmordner enthält nie Daten; ein Update ersetzt nur ihn.
 
 import sqlite3

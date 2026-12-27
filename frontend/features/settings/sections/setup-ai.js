@@ -1,4 +1,4 @@
-// Der Abschnitt „Lokale KI“ im Reiter „Einstellungen“ (Feature F16): zeigt, was dieser Rechner
+// Der Abschnitt „Lokale KI“ im Reiter „Einstellungen“: zeigt, was dieser Rechner
 // kann, schlägt den passenden KI-Modus vor und lädt das lokale Modell.
 // Nur mit dem Recht „setup.manage“. Eingetragen in settings/sections.js.
 

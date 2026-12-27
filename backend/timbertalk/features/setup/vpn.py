@@ -1,4 +1,4 @@
-# Der Handy-Zugang über das VPN „WireGuard“ (F16, LS-04, LS-09, LN-06).
+# Der Handy-Zugang über das VPN „WireGuard“ (LS-04, LS-09, LN-06).
 #
 # Als VPN-Server läuft das mitgelieferte Programm wireproxy. Es braucht keine Administratorrechte
 # und legt keine Netzwerkkarte an: Es nimmt nur verschlüsselte Pakete bekannter Handys an und

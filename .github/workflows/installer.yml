@@ -1,4 +1,4 @@
-# Baut die Installationsprogramme für Windows, Linux und macOS (F16) und prüft jedes auf einem
+# Baut die Installationsprogramme für Windows, Linux und macOS und prüft jedes auf einem
 # frischen Rechner: installieren, benutzen, darüber installieren (Update), deinstallieren.
 # Außerdem sucht es im ganzen Verlauf des Repositorys nach versehentlich eingecheckten Schlüsseln.
 # Die fertigen Dateien hängen am Lauf unter „Artifacts“.

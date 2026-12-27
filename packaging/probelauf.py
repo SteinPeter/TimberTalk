@@ -1,4 +1,4 @@
-# Prüft ein fertig installiertes TimberTalk (F16), in der CI und von Hand. Aufruf in backend/:
+# Prüft ein fertig installiertes TimberTalk, in der CI und von Hand. Aufruf in backend/:
 #
 #   uv run python ../packaging/probelauf.py neu <programm>     nach der Installation
 #   uv run python ../packaging/probelauf.py update <programm>  nach der Installation darüber

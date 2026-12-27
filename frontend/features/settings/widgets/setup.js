@@ -1,4 +1,4 @@
-// Widget „TimberTalk einrichten“ für das Dashboard (Feature F16/F12): was nach der Installation
+// Widget „TimberTalk einrichten“ für das Dashboard: was nach der Installation
 // noch fehlt – Handys verbinden und, wenn der Rechner dafür reicht, das lokale KI-Modell laden.
 // Ist alles erledigt, erscheint die Karte nicht. Bauplan: siehe frontend/features/start/start.js.
 

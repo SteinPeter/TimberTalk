@@ -1,4 +1,4 @@
-# Baut das Installationsprogramm für das Betriebssystem, auf dem es läuft (F16):
+# Baut das Installationsprogramm für das Betriebssystem, auf dem es läuft:
 # Windows → .exe (Inno Setup), macOS → .dmg, Linux → .deb. Aufruf im Ordner backend/:
 #
 #   uv run --group installer python ../packaging/build.py

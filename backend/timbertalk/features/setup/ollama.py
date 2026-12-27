@@ -1,4 +1,4 @@
-# Die lokale KI (F16, LS-08): lädt das Programm „Ollama“ und das Sprachmodell und startet beides.
+# Die lokale KI (LS-08): lädt das Programm „Ollama“ und das Sprachmodell und startet beides.
 #
 # Läuft auf dem Rechner schon ein Ollama, wird es benutzt und nicht verändert. Sonst lädt
 # TimberTalk eine festgelegte Version in seinen Datenordner (ki/) und prüft sie mit ihrer Prüfsumme.

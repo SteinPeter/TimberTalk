@@ -1,6 +1,6 @@
-# F16 – Installation, Handy-Zugang und lokale KI (Handbuch-Kapitel)
+# Installation, Handy-Zugang und lokale KI (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F16-installation.md` · **Pate:** Tingyu Li · **Stand:** 2026-12-23
+> **Steckbrief:** `docs/features/installation.md` · **Pate:** Tingyu Li · **Stand:** 2026-12-23
 
 ## Das Ganze in einem Bild
 
@@ -153,10 +153,10 @@ TimberTalk dieses und lädt nur das Modell.
 
 ## Abhängigkeiten zu anderen Features
 
-- F10: Recht `setup.manage`; das Fenster fragt `accounts.service.login_info()`, ob die erste
-  Anmeldung noch aussteht.
-- F13: Eine Sicherung enthält die Liste der Handys, nicht den Schlüssel des Servers. Auf einem neuen
-  Rechner richtet man die Handys neu ein.
+- Konten (`accounts`): Recht `setup.manage`; das Fenster fragt `accounts.service.login_info()`,
+  ob die erste Anmeldung noch aussteht.
+- Datensicherung (`backup`): Eine Sicherung enthält die Liste der Handys, nicht den
+  Schlüssel des Servers. Auf einem neuen Rechner richtet man die Handys neu ein.
 
 ## Begriffe
 

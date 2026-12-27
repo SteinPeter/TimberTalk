@@ -50,7 +50,7 @@ PERMISSIONS: dict[str, str] = {
     # F14, Reiter „Personal“: „pflegen“ schließt „sehen“ ein – ein Häkchen genügt.
     "employees.view_all": "„Personal“ sehen (Stunden und Urlaub aller)",
     "employees.manage": "„Personal“ pflegen (schließt Sehen ein)",
-    "setup.manage": "Handy-Zugang und lokale KI einrichten",  # F16
+    "setup.manage": "Handy-Zugang und lokale KI einrichten",
 }
 
 # Funktionsbereiche: So gruppiert „Rollen und Rechte“ die Häkchen, damit man z. B. alles zu
