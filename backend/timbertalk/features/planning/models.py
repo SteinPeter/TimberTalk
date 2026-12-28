@@ -219,6 +219,32 @@ class EntryIn(SQLModel):
     resources: list[int] = []  # Nummern der Fahrzeuge und Maschinen
 
 
+class GanttItem(SQLModel):
+    """Ein Projektbalken für die einfache Gantt-Ansicht."""
+
+    project_id: int
+    name: str
+    customer_name: str
+    start_date: date | None
+    end_date: date | None
+    status: str
+    version: int
+    people: list[PersonRef] = []
+
+
+class ProjectScheduleIn(SQLModel):
+    start_date: date | None = None
+    end_date: date | None = None
+    duration_days: int | None = None
+    version: int
+
+
+class TodayOverview(SQLModel):
+    day: date
+    entries: list[EntryInfo]
+    open_project_count: int
+
+
 # --- Urlaubsanträge und Kalender-Abo: Antworten und Eingaben -------------------------
 
 

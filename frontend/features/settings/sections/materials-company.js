@@ -42,6 +42,11 @@ export function render(container) {
   const iban = el("input", { type: "text", autocomplete: "off", spellcheck: "false" });
   const bic = el("input", { type: "text", autocomplete: "off", spellcheck: "false" });
   const vatRate = el("input", { type: "text", inputmode: "decimal", autocomplete: "off" });
+  const taxNumber = el("input", { type: "text", autocomplete: "off" });
+  const vatId = el("input", { type: "text", autocomplete: "off", spellcheck: "false" });
+  const paymentTerms = el("input", { type: "number", min: "0", max: "365", value: "14" });
+  const discountText = el("input", { type: "text", autocomplete: "off" });
+  const materialMarkup = el("input", { type: "text", inputmode: "decimal", autocomplete: "off", value: "0" });
 
   // --- Logo ---
   const logoPreview = el("img", { class: "materials-logo", alt: "Logo des Betriebs", hidden: true });
@@ -63,7 +68,11 @@ export function render(container) {
       "div",
       { class: "materials-row" },
       field("Umsatzsteuer in Prozent", vatRate, "z. B. 19"),
+      field("Steuernummer", taxNumber),
+      field("USt-IdNr.", vatId),
     ),
+    el("div", { class: "materials-row" }, field("Zahlungsziel in Tagen", paymentTerms), field("Skonto / Zahlungsbedingung", discountText)),
+    field("Materialaufschlag in Prozent", materialMarkup, "Verkaufspreis-Aufschlag aus F13; 0 = Buchungspreis"),
     el("div", { class: "materials-actions" }, saveButton),
     message,
   );
@@ -144,6 +153,11 @@ export function render(container) {
     iban.value = company.iban;
     bic.value = company.bic;
     vatRate.value = toInputText(company.vat_rate);
+    taxNumber.value = company.tax_number || "";
+    vatId.value = company.vat_id || "";
+    paymentTerms.value = company.payment_terms_days ?? 14;
+    discountText.value = company.discount_text || "";
+    materialMarkup.value = toInputText(company.material_markup_percent ?? 0);
     logo = company.logo;
     showLogo();
   }
@@ -251,6 +265,11 @@ export function render(container) {
         iban: iban.value,
         bic: bic.value,
         vat_rate: vat,
+        tax_number: taxNumber.value,
+        vat_id: vatId.value,
+        payment_terms_days: Number(paymentTerms.value || 14),
+        discount_text: discountText.value,
+        material_markup_percent: toDecimalText(materialMarkup.value) ?? 0,
       });
       showCompany(saved);
       message.show("Stammdaten gespeichert.");

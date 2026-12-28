@@ -194,6 +194,12 @@ def list_hours(
     return [_info(entry, names) for entry in session.exec(statement)]
 
 
+def project_minutes(session: Session, project_id: int) -> int:
+    """Liefert die gebuchten Minuten eines Projekts für die Abrechnung."""
+    statement = select(HoursEntry.minutes).where(HoursEntry.project_id == project_id)
+    return sum(session.exec(statement))
+
+
 def minutes_per_day(session: Session, account_id: int, start: date, end: date) -> dict[date, int]:
     """Gebuchte Minuten einer Person je Tag von start bis end – für das Stundenkonto (employees).
 

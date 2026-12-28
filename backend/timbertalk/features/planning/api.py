@@ -25,6 +25,7 @@ from timbertalk.features.planning.models import (
     DecisionIn,
     EntryIn,
     EntryInfo,
+    GanttItem,
     IcalLink,
     KindInfo,
     RateIn,
@@ -33,6 +34,8 @@ from timbertalk.features.planning.models import (
     ResourceIn,
     ResourceInfo,
     SavedEntry,
+    ProjectScheduleIn,
+    TodayOverview,
 )
 
 router = APIRouter(prefix="/api/planning", tags=["Planung: Kalender je Mitarbeiter"])
@@ -100,6 +103,36 @@ def delete_entry(
     session: Session = Depends(get_session),
 ) -> None:
     _run(service.delete_entry, session, entry_id, account.id)
+
+
+@router.get("/gantt", response_model=list[GanttItem], summary="Projekt-Gantt anzeigen")
+def gantt(
+    start: date | None = None,
+    end: date | None = None,
+    _: Account = Depends(current_account),
+    session: Session = Depends(get_session),
+) -> list[GanttItem]:
+    return _run(service.gantt, session, start, end)
+
+
+@router.patch("/gantt/projects/{project_id}", summary="Projekt im Gantt verschieben")
+def move_project(
+    project_id: int,
+    data: ProjectScheduleIn,
+    _: Account = Depends(require("calendar.dispatch")),
+    session: Session = Depends(get_session),
+):
+    return _run(service.move_project, session, project_id, data)
+
+
+@router.get("/today", response_model=TodayOverview, summary="Tagesübersicht heute")
+def today(
+    day: date | None = None,
+    account: Account = Depends(current_account),
+    view_all: bool = Depends(can("calendar.view_all")),
+    session: Session = Depends(get_session),
+) -> TodayOverview:
+    return _run(service.today_overview, session, account.id, view_all, day)
 
 
 # --- Fahrzeuge und Maschinen: sehen darf jeder, pflegen wer plant ---------------------

@@ -74,6 +74,11 @@ class Company(SQLModel, table=True):
     bank_name: str = ""
     iban: str = ""
     bic: str = ""
+    tax_number: str = ""
+    vat_id: str = ""
+    payment_terms_days: int = 14
+    discount_text: str = ""
+    material_markup_percent: Decimal = Field(default=Decimal("0"), sa_column=decimal_column("0"))
     # Nicht mehr benutzt: Seit F8 hat jedes Fahrzeug seinen eigenen Kilometersatz. Die Spalte
     # bleibt, damit bestehende Datenbanken ohne Migration weiterlaufen.
     travel_rate_per_km: Decimal = Field(default=Decimal("0"), sa_column=decimal_column("0"))
@@ -187,6 +192,11 @@ class CompanyIn(SQLModel):
     bank_name: str = ""
     iban: str = ""
     bic: str = ""
+    tax_number: str = ""
+    vat_id: str = ""
+    payment_terms_days: int = 14
+    discount_text: str = ""
+    material_markup_percent: Decimal = Decimal("0")
     travel_rate_per_km: Decimal = Decimal("0")
     vat_rate: Decimal = Decimal("19")
 
