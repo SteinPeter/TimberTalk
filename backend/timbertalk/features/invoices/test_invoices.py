@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from xml.etree import ElementTree as ET
 
@@ -54,7 +54,7 @@ def _seed(session: Session) -> int:
                 minutes=120,
                 project_id=project.id,
                 title="Aufbau",
-                created_at=datetime.now(timezone.utc),
+                created_at=datetime.now(UTC),
             ),
             Booking(
                 project_id=project.id,

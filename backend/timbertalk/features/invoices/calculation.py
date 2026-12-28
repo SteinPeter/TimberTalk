@@ -12,14 +12,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlmodel import Session
 
 from timbertalk.features.hours import service as hours_service
-from timbertalk.features.materials import service as materials_service
-from timbertalk.features.materials.models import KIND_MATERIAL, Company
 from timbertalk.features.invoices.models import (
     GROUP_EQUIPMENT,
     GROUP_LABOR,
     GROUP_MATERIAL,
     GROUP_TRAVEL,
 )
+from timbertalk.features.materials import service as materials_service
+from timbertalk.features.materials.models import KIND_MATERIAL, Company
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")

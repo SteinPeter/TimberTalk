@@ -28,13 +28,13 @@ from timbertalk.features.planning.models import (
     GanttItem,
     IcalLink,
     KindInfo,
+    ProjectScheduleIn,
     RateIn,
     RequestIn,
     RequestInfo,
     ResourceIn,
     ResourceInfo,
     SavedEntry,
-    ProjectScheduleIn,
     TodayOverview,
 )
 

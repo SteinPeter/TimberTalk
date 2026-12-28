@@ -18,7 +18,6 @@ from sqlmodel import Session, col, delete, select
 from timbertalk.features.accounts import service as accounts
 from timbertalk.features.accounts.models import Person
 from timbertalk.features.notifications import service as notifications
-from timbertalk.features.projects import service as projects_service
 from timbertalk.features.planning.models import (
     ABSENCE_KINDS,
     KINDS,
@@ -45,6 +44,7 @@ from timbertalk.features.planning.models import (
     SavedEntry,
     TodayOverview,
 )
+from timbertalk.features.projects import service as projects_service
 
 # Ein Termin dauert höchstens ein Jahr; gelesen werden höchstens zwei Monate auf einmal.
 MAX_ENTRY_DAYS = 366

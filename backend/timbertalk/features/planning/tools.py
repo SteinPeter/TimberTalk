@@ -1,13 +1,14 @@
 """S-09-Werkzeuge für Termine und Projektplanung (S-16)."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Callable
+from typing import Any
 
 from sqlmodel import Session
 
 from timbertalk.features.planning import service
-from timbertalk.features.planning.models import EntryIn, ProjectScheduleIn
+from timbertalk.features.planning.models import EntryIn
 
 
 @dataclass(frozen=True)

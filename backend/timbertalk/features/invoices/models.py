@@ -1,6 +1,6 @@
 """Datenmodelle für Rechnungen und deren prüfbare Vorschau (S-15)."""
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Column, String
@@ -9,7 +9,7 @@ from sqlmodel import Field, SQLModel
 
 
 def now_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class DecimalText(TypeDecorator):
