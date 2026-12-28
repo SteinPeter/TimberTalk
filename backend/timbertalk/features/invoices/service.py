@@ -9,8 +9,6 @@ from xml.etree import ElementTree as ET
 from sqlmodel import Session, delete, select
 
 from timbertalk.features.customers import service as customers_service
-from timbertalk.features.materials.models import Company
-from timbertalk.features.projects import service as projects_service
 from timbertalk.features.invoices import calculation
 from timbertalk.features.invoices.models import (
     GROUP_EQUIPMENT,
@@ -30,6 +28,8 @@ from timbertalk.features.invoices.models import (
     InvoiceLineInfo,
     now_utc,
 )
+from timbertalk.features.materials.models import Company
+from timbertalk.features.projects import service as projects_service
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -490,7 +490,9 @@ def pdf(session: Session, invoice_id: int) -> bytes:
     ]
     for line in lines:
         text.append(
-            f"{line.group_name}: {line.description} | {line.quantity} {line.unit} x {line.unit_price:.2f} EUR = {line.net_amount:.2f} EUR"
+            f"{line.group_name}: {line.description} | "
+            f"{line.quantity} {line.unit} x {line.unit_price:.2f} EUR = "
+            f"{line.net_amount:.2f} EUR"
         )
     for group, amount in (
         (GROUP_LABOR, invoice.labor_net),
@@ -507,7 +509,8 @@ def pdf(session: Session, invoice_id: int) -> bytes:
     ]
     if invoice.reverse_charge:
         text.append(
-            "Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG). Keine Umsatzsteuer ausgewiesen."
+            "Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG). "
+            "Keine Umsatzsteuer ausgewiesen."
         )
     else:
         text.append(f"Umsatzsteuer {invoice.vat_rate:.2f}%: {invoice.vat_amount:.2f} EUR")
@@ -529,11 +532,15 @@ def pdf(session: Session, invoice_id: int) -> bytes:
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        f"<< /Length {len(streams.encode('latin-1', 'replace'))} >>\nstream\n{streams}\nendstream".encode(
-            "latin-1", "replace"
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
         ),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        (
+            f"<< /Length {len(streams.encode('latin-1', 'replace'))} >>\n"
+            f"stream\n{streams}\nendstream"
+        ).encode("latin-1", "replace"),
     ]
     output = bytearray(b"%PDF-1.4\n")
     offsets = [0]

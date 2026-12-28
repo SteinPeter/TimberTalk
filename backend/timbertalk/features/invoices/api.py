@@ -1,5 +1,7 @@
 """HTTP-Schnittstelle S-15 für Rechnungsvorschau, PDF und E-Rechnung."""
 
+# ruff: noqa: B008 – FastAPI dependency calls are intentional here.
+
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -111,7 +113,9 @@ def pdf(
         content=content,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="rechnung-{invoice.number or invoice_id}.pdf"'
+            "Content-Disposition": (
+                f'attachment; filename="rechnung-{invoice.number or invoice_id}.pdf"'
+            )
         },
     )
 
@@ -128,6 +132,8 @@ def xrechnung(
         content=content,
         media_type="application/xml",
         headers={
-            "Content-Disposition": f'attachment; filename="rechnung-{invoice.number or invoice_id}.xml"'
+            "Content-Disposition": (
+                f'attachment; filename="rechnung-{invoice.number or invoice_id}.xml"'
+            )
         },
     )
