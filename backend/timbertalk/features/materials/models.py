@@ -157,7 +157,7 @@ class BookingInfo(SQLModel):
 class ProjectCosts(SQLModel):
     """Die Kosten eines Projekts in Euro netto. Nur bestätigte Buchungen zählen."""
 
-    hours: Decimal  # kommt mit F4 (Stunden); bis dahin 0
+    hours: Decimal  # Stundenkosten; noch 0, siehe project_costs()
     material: Decimal
     travel: Decimal
     total_net: Decimal

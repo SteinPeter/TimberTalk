@@ -4,15 +4,9 @@
 // Diese Angaben werden einmal eingetragen und später für Kosten und Rechnungen benutzt.
 // Eingetragen ist der Abschnitt in settings/sections.js.
 
-import { getJson } from "../../../shared/api.js";
-import {
-  el,
-  field,
-  formatEuro,
-  messageBox,
-  sendJson,
-  toDecimalText,
-} from "../../bookings/materials-helpers.js";
+import { getJson, sendJson } from "../../../shared/api.js";
+import { el, field, messageBox } from "../../../shared/dom.js";
+import { formatEuro, toDecimalText } from "../../bookings/materials-helpers.js";
 
 const MAX_LOGO_BYTES = 350 * 1024;
 
@@ -46,25 +40,25 @@ export function render(container) {
   // --- Logo ---
   const logoPreview = el("img", { class: "materials-logo", alt: "Logo des Betriebs", hidden: true });
   const logoInput = el("input", { type: "file", accept: "image/png,image/jpeg,image/svg+xml" });
-  const logoRemove = el("button", { type: "button", class: "materials-button-quiet", hidden: true }, "Logo entfernen");
+  const logoRemove = el("button", { type: "button", class: "button-quiet", hidden: true }, "Logo entfernen");
 
-  const saveButton = el("button", { type: "submit", class: "materials-button" }, "Stammdaten speichern");
+  const saveButton = el("button", { type: "submit", class: "button" }, "Stammdaten speichern");
   const form = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Anschrift und Bankverbindung"),
     field("Firma", companyName),
     field("Adresse", address),
-    el("div", { class: "materials-field" }, el("span", {}, "Logo"), logoPreview, logoInput, logoRemove),
+    el("div", { class: "form-field" }, el("span", {}, "Logo"), logoPreview, logoInput, logoRemove),
     field("Name der Bank", bankName),
-    el("div", { class: "materials-row" }, field("IBAN", iban), field("BIC", bic)),
+    el("div", { class: "form-row" }, field("IBAN", iban), field("BIC", bic)),
     el("h2", {}, "Steuer"),
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Umsatzsteuer in Prozent", vatRate, "z. B. 19"),
     ),
-    el("div", { class: "materials-actions" }, saveButton),
+    el("div", { class: "form-actions" }, saveButton),
     message,
   );
 
@@ -73,10 +67,10 @@ export function render(container) {
   const rateEmpty = el("p", { class: "empty" }, "Noch kein Stundensatz eingetragen.");
   const rateWrap = el(
     "div",
-    { class: "materials-scroll" },
+    { class: "table-scroll" },
     el(
       "table",
-      { class: "materials-table" },
+      { class: "table" },
       el(
         "thead",
         {},
@@ -99,20 +93,20 @@ export function render(container) {
     required: "",
     placeholder: "z. B. 55",
   });
-  const rateButton = el("button", { type: "submit", class: "materials-button", disabled: true }, "Stundensatz speichern");
+  const rateButton = el("button", { type: "submit", class: "button", disabled: true }, "Stundensatz speichern");
   const rateForm = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Stundensätze"),
     rateEmpty,
     rateWrap,
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Bezeichnung", rateName, "z. B. Geselle. Gibt es den Namen schon, wird sein Satz geändert."),
       field("Satz in Euro (netto) je Stunde", rateValue),
     ),
-    el("div", { class: "materials-actions" }, rateButton),
+    el("div", { class: "form-actions" }, rateButton),
     rateMessage,
   );
 
@@ -165,7 +159,7 @@ export function render(container) {
               "button",
               {
                 type: "button",
-                class: "materials-button-quiet",
+                class: "button-quiet",
                 "aria-label": `Stundensatz ${rate.name} löschen`,
                 onclick: () => removeRate(rate),
               },

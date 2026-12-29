@@ -6,16 +6,13 @@
 // Fahrten werden mit einem Fahrzeug gebucht; der Kilometersatz kommt vom Fahrzeug (F8,
 // Einstellungen → Fahrzeuge und Maschinen).
 
-import { getJson } from "../../../shared/api.js";
+import { getJson, sendJson } from "../../../shared/api.js";
+import { el, field, messageBox } from "../../../shared/dom.js";
 import { can } from "../../../shared/session.js";
 import {
-  el,
-  field,
   formatDate,
   formatEuro,
   formatNumber,
-  messageBox,
-  sendJson,
   today,
   toDecimalText,
 } from "../materials-helpers.js";
@@ -37,11 +34,13 @@ export function render(container) {
   const travelMessage = messageBox();
 
   // --- Projekt wählen ---
-  const projectInput = el("input", { type: "number", min: "1", step: "1", inputmode: "numeric" });
-  const projectField = field(
-    "Projektnummer",
-    projectInput,
-    "Die Nummer des Projekts, auf das gebucht wird.",
+  // Zur Auswahl stehen alle Projekte aus F3, die nicht archiviert sind.
+  const projectSelect = el("select", {});
+  const projectField = field("Projekt", projectSelect);
+  const projectsEmpty = el(
+    "p",
+    { class: "empty", hidden: true },
+    "Es gibt noch kein Projekt. Anlegen kann man es im Reiter „Projekte“.",
   );
 
   // --- Kosten ---
@@ -57,32 +56,32 @@ export function render(container) {
     required: "",
     placeholder: "z. B. 2,5",
   });
-  const priceHint = el("p", { class: "materials-hint" });
+  const priceHint = el("p", { class: "form-hint" });
   const materialButton = el(
     "button",
-    { type: "submit", class: "materials-button", disabled: true },
+    { type: "submit", class: "button", disabled: true },
     "Material buchen",
   );
   const materialForm = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Material buchen"),
     field("Material", materialSelect),
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Datum", materialDate),
       field("Menge", materialQuantity),
     ),
     priceHint,
-    el("div", { class: "materials-actions" }, materialButton),
+    el("div", { class: "form-actions" }, materialButton),
     materialMessage,
   );
 
   // --- Fahrt buchen ---
   let vehicles = [];
   const vehicleSelect = el("select", { required: "" });
-  const vehicleHint = el("p", { class: "materials-hint" });
+  const vehicleHint = el("p", { class: "form-hint" });
   const travelDate = el("input", { type: "date", required: "", value: today() });
   const travelKm = el("input", {
     type: "text",
@@ -93,22 +92,22 @@ export function render(container) {
   });
   const travelButton = el(
     "button",
-    { type: "submit", class: "materials-button", disabled: true },
+    { type: "submit", class: "button", disabled: true },
     "Fahrt buchen",
   );
   const travelForm = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Fahrt buchen"),
     field("Fahrzeug", vehicleSelect),
     vehicleHint,
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Datum", travelDate),
       field("Strecke in km", travelKm),
     ),
-    el("div", { class: "materials-actions" }, travelButton),
+    el("div", { class: "form-actions" }, travelButton),
     travelMessage,
   );
 
@@ -117,7 +116,7 @@ export function render(container) {
   const bookingsEmpty = el("p", { class: "empty" }, "Auf dieses Projekt ist noch nichts gebucht.");
   const bookingsTable = el(
     "table",
-    { class: "materials-table" },
+    { class: "table" },
     el(
       "thead",
       {},
@@ -133,7 +132,7 @@ export function render(container) {
     ),
     bookingsBody,
   );
-  const bookingsWrap = el("div", { class: "materials-scroll" }, bookingsTable);
+  const bookingsWrap = el("div", { class: "table-scroll" }, bookingsTable);
 
   const work = el(
     "div",
@@ -152,6 +151,7 @@ export function render(container) {
       "section",
       { class: "materials-section" },
       projectField,
+      projectsEmpty,
       message,
       work,
     ),
@@ -240,6 +240,35 @@ export function render(container) {
     }
   }
 
+  // Die Auswahl der Projekte. Das gewählte Projekt bleibt gewählt, solange es noch dabei ist.
+  async function loadProjects() {
+    let projects;
+    try {
+      projects = await getJson("/api/projects");
+    } catch (error) {
+      message.show(error.message, true);
+      return;
+    }
+    projectField.hidden = projects.length === 0;
+    projectsEmpty.hidden = projects.length > 0;
+    projectSelect.replaceChildren(
+      el("option", { value: "" }, "Bitte Projekt wählen …"),
+      ...projects.map((project) =>
+        el(
+          "option",
+          { value: String(project.id) },
+          `${project.name} – ${project.customer_name} (Nr. ${project.id})`,
+        ),
+      ),
+    );
+    const stillThere = projects.some((project) => project.id === projectId);
+    projectSelect.value = stillThere ? String(projectId) : "";
+    if (!stillThere && projectId !== null) {
+      projectId = null;
+      await loadProject();
+    }
+  }
+
   // Fahrzeuge aus dem Kalender (F8). Wer Preise sehen darf, sieht den Satz je km dabei.
   async function loadVehicles() {
     try {
@@ -282,10 +311,16 @@ export function render(container) {
 
   // --- Bedienen ---
 
-  projectInput.addEventListener("change", () => {
-    const number = Number.parseInt(projectInput.value, 10);
-    projectId = Number.isInteger(number) && number >= 1 ? number : null;
+  projectSelect.addEventListener("change", () => {
+    projectId = projectSelect.value ? Number(projectSelect.value) : null;
     loadProject();
+  });
+  // app.js baut jeden Reiter nur einmal auf. Damit neue Projekte in der Auswahl erscheinen, wird
+  // sie bei jeder Rückkehr zu „Buchungen“ neu geladen.
+  window.addEventListener("hashchange", () => {
+    if (window.location.hash === "#bookings") {
+      loadProjects();
+    }
   });
   materialSelect.addEventListener("change", showPriceHint);
   materialQuantity.addEventListener("input", updateButtons);
@@ -332,5 +367,5 @@ export function render(container) {
     }
   });
 
-  return Promise.all([loadMaterials(), loadVehicles()]);
+  return Promise.all([loadProjects(), loadMaterials(), loadVehicles()]);
 }
