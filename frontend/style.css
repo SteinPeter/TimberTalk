@@ -3631,3 +3631,66 @@ textarea {
     flex-direction: column-reverse;
   }
 }
+
+/* --- F4 Stunden: Fenster „Buchung ändern“ und Summen der Woche --- */
+
+.hours-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+}
+
+.hours-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.hours-dialog .form {
+  margin: 0;
+}
+
+.hours-hint-error {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hours-edit-who {
+  margin: 0;
+  color: var(--muted);
+}
+
+.hours-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.hours-sums {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem 2rem;
+  margin-top: 1.5rem;
+}
+
+.hours-sums[hidden] {
+  display: none;
+}
+
+.hours-sum-table {
+  width: auto;
+  min-width: 14rem;
+}
+
+.hours-sum-table caption {
+  padding-bottom: 0.375rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.hours-sum-table tbody th {
+  font-weight: 400;
+}
