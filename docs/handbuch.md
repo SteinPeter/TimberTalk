@@ -135,6 +135,7 @@ in `.gitignore`.
 | `shared/theme.js` | Erscheinungsbild: `themeChoice()` liefert `"auto"`, `"light"` oder `"dark"`, `setThemeChoice()` setzt es. Hell oder dunkel steht als `data-theme` auf `<html>` (bei „Automatisch“ fehlt es) und bleibt im Browser gespeichert (`localStorage`, Schlüssel `tt-theme`). |
 | `features/settings/sections/appearance.js` | Abschnitt „Erscheinungsbild“ in den Einstellungen: Automatisch (wie das Gerät), Hell oder Dunkel. Für alle Konten, gilt sofort und nur in diesem Browser. |
 | `shared/tables.js` | `watchTables()` (aufgerufen in `app.js`): Tabellen, die nicht in die Breite passen, werden eng gesetzt, verlieren verzichtbare Spalten (`data-priority`) und stehen erst als letzter Ausweg untereinander – keine Seite scrollt quer. |
+| `shared/agent/` | Der Assistent über allen Reitern: `mountAgent()` in `agent.js`, aufgerufen in `app.js` nach der Anmeldung (F8, Kapitel `handbuch/F08-agent.md`). |
 | `shared/sections.js` | `renderSections()`: baut in einem gemeinsamen Reiter die Auswahl der Abschnitte und zeigt immer einen davon – nur die, für die das Konto das Recht hat (Abschnitt 7). |
 | `features/start/start.js` | Reiter „Start“: das Dashboard mit Widgets (F12, Kapitel `handbuch/F12-dashboard.md`). |
 | `features/planning/planning.js` | Reiter „Kalender“: Plantafel und persönlicher Kalender (F8, Kapitel `handbuch/F08-planning.md`). |
@@ -266,6 +267,7 @@ das Feature im Frontend zeigt.
 | `audit/` | Änderungsprotokoll (F11) | `settings` | `/api/audit` |
 | `holidays/` | Feiertage je Bundesland, Bundesland aus der PLZ der Firmenadresse (F15) | `settings` | `/api/holidays` |
 | `dashboard/` | Dashboard mit Widgets (F12) | `start` | `/api/dashboard` |
+| `agent/` | Spracheingabe und Chat (F8) | Sprachknopf und Knopf in der Leiste, `settings` | `/api/agent` |
 
 Ordnernamen sind englisch (Regel: Bezeichner auf Englisch) – im Backend wie im Frontend. Nur die
 Titel, die man auf der Webseite liest, sind deutsch. Ein Ordner ohne Inhalt schadet nicht: `load_features()`

@@ -7,6 +7,7 @@ import * as accountsDemo from "./sections/accounts-demo.js";
 import * as accountsManage from "./sections/accounts-manage.js";
 import * as accountsOwn from "./sections/accounts-own.js";
 import * as accountsRoles from "./sections/accounts-roles.js";
+import * as agentName from "./sections/agent-name.js";
 import * as appearance from "./sections/appearance.js";
 import * as audit from "./sections/audit.js";
 import * as backup from "./sections/backup.js";
@@ -19,6 +20,7 @@ export const SECTIONS = [
   accountsOwn,
   appearance,
   materialsCompany,
+  agentName,
   holidays,
   materialsMaster,
   planningResources,

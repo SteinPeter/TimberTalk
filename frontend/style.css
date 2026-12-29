@@ -3032,6 +3032,417 @@ textarea {
   width: auto;
 }
 
+/* --- Assistent: Sprachknopf und Chat über allen Reitern (shared/agent/, F8) ---
+   PC und Tablet: Seitenleiste rechts, ab 64rem rückt der Inhalt zur Seite. Handy: Der Chat füllt
+   den Bildschirm unter der Leiste, der Sprachknopf steht immer unten in der Mitte.
+   apple-design: buttons.md, split-views.md, generative-ai.md, feedback.md. */
+
+.agent-panel {
+  --agent-width: 24rem;
+  position: fixed;
+  inset: 3.5rem 0 0 auto;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--agent-width);
+  background: var(--card);
+  border-left: 1px solid var(--line);
+}
+
+.agent-panel[hidden],
+.agent-panel [hidden],
+.agent-status[hidden] {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .agent-open body {
+    padding-right: 24rem;
+  }
+
+  /* Die Leiste oben bleibt über die ganze Breite stehen. */
+  .agent-open .topbar {
+    margin-right: -24rem;
+  }
+}
+
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-title {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.05rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-title:focus {
+  outline: none; /* nur Einstieg für Bildschirmleser, kein Bedienelement */
+}
+
+.agent-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.agent-icon-button:hover,
+.agent-icon-button[aria-expanded="true"] {
+  background: var(--page);
+}
+
+/* Eingeschaltet: gefüllt, nicht nur andersfarbig. */
+.agent-icon-button[aria-pressed="true"] {
+  color: var(--card);
+  background: var(--accent);
+}
+
+.agent-icon-button:focus-visible,
+.agent-mic:focus-visible,
+.agent-chip:focus-visible,
+.agent-input:focus-visible,
+.agent-log:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.agent-log:focus-visible {
+  outline-offset: -2px;
+}
+
+.agent-notice {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem;
+  list-style: none;
+}
+
+.agent-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.agent-row-me {
+  align-items: flex-end;
+}
+
+.agent-bubble {
+  max-width: 85%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  background: var(--page);
+  border-radius: 0.9rem 0.9rem 0.9rem 0.2rem;
+}
+
+.agent-row-me .agent-bubble {
+  color: var(--card);
+  background: var(--accent);
+  border-radius: 0.9rem 0.9rem 0.2rem 0.9rem;
+}
+
+.agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.agent-chip {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  color: var(--accent);
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 1.4rem;
+  cursor: pointer;
+}
+
+.agent-chip:hover {
+  background: var(--page);
+}
+
+/* Die Karte sieht aus wie ein Lieferschein: oben, was passiert, darunter Zeile für Zeile. */
+.agent-card {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.5rem;
+}
+
+.agent-card-title {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.agent-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 1rem;
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.agent-card dt {
+  color: var(--muted);
+}
+
+.agent-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.agent-card-state {
+  margin: 0.75rem 0 0;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.agent-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  font-size: 0.9375rem;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+
+/* Ein Fehler steht auch als Satz da; zusätzlich fett und mit Balken – nicht nur Farbe. */
+.agent-status[data-kind="error"] {
+  font-weight: 600;
+  border-left: 4px solid var(--accent);
+}
+
+.agent-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.agent-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  max-height: 9rem;
+  box-sizing: border-box;
+  padding: 0.55rem 0.7rem;
+  font: inherit; /* 16 px: Darunter vergrößert das iPhone beim Antippen die ganze Seite. */
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  resize: none;
+}
+
+/* Sprachknopf: Ruhe = Mikrofon auf Akzentfarbe, Aufnahme = Stopp-Quadrat mit Ring, der mit der
+   Lautstärke wächst (--agent-level, recorder.js). Zustand also nie nur über die Farbe. */
+.agent-mic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: none; /* gedrückt halten soll nicht scrollen */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.agent-mic[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.agent-mic[data-phase="listening"]::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: var(--accent);
+  border-radius: 50%;
+  opacity: 0.35;
+  transform: scale(calc(1.1 + var(--agent-level, 0) * 0.5));
+}
+
+.agent-mic-small {
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--text);
+  background: transparent;
+}
+
+.agent-mic-small:hover {
+  background: var(--page);
+}
+
+.agent-mic-small[data-phase="listening"] {
+  z-index: 0;
+  color: var(--card);
+  background: var(--accent);
+}
+
+.agent-mic-big {
+  width: 5rem; /* 80 px: auch mit Handschuhen zu treffen */
+  height: 5rem;
+  color: var(--card);
+  background: var(--accent);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 30%);
+}
+
+.agent-mic-big .agent-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.agent-mic-box {
+  display: none;
+}
+
+/* Nur für Bildschirmleser. */
+.agent-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .agent-mic-box {
+    position: fixed;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    z-index: 32; /* über dem Chat, unter dem Menü (35/40) */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    transform: translateX(-50%);
+    pointer-events: none; /* neben dem Knopf bleibt die Seite bedienbar */
+  }
+
+  .agent-mic-box > * {
+    pointer-events: auto;
+  }
+
+  .agent-mic-box .agent-status {
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 20%);
+  }
+
+  .agent-mic-small {
+    display: none;
+  }
+
+  /* Das Ende jeder Seite lässt sich über den Knopf hinaus scrollen. */
+  .agent-on main {
+    padding-bottom: 7.5rem;
+  }
+
+  .agent-panel {
+    left: 0;
+    width: auto;
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+    border-left: 0;
+  }
+
+  /* Beim Tippen macht der Sprachknopf der Bildschirmtastatur Platz. */
+  .agent-panel:has(.agent-input:focus) {
+    bottom: var(--agent-keyboard, 0px);
+    padding-bottom: 0;
+  }
+
+  .agent-open:has(.agent-input:focus) .agent-mic-box {
+    display: none;
+  }
+}
+
+/* Sehr schmale Handys: Neben Chat, Glocke und Foto bleibt nur Platz für das Logo ohne Schriftzug
+   (der Link heißt für Bildschirmleser weiter „TimberTalk – Startseite“). */
+@media (max-width: 23rem) {
+  .agent-on .brand > span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-mic[data-phase="listening"]::before {
+    transform: scale(1.2);
+  }
+}
+
 /* --- Erscheinungsbild (features/settings/sections/appearance.js) ---
    Drei Optionen untereinander; der Hinweis steht klein unter dem Namen. */
 

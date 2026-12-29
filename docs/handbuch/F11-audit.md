@@ -38,8 +38,8 @@ In gemeinsamen Dateien geändert:
 ## Wie die Middleware arbeitet
 
 1. Jede Anfrage läuft durch `AuditMiddleware.__call__`. Ist es keine Änderung unter `/api` oder
-   steht die Adresse in `SKIP_PATHS` (an-/abmelden, Mitteilungen gelesen), reicht sie die Anfrage
-   einfach weiter.
+   steht die Adresse in `SKIP_PATHS` (an-/abmelden, Mitteilungen gelesen, eigenes
+   Dashboard, Gespräch mit dem Assistenten), reicht sie die Anfrage einfach weiter.
 2. Sonst ersetzt sie `receive` und `send` durch zwei kleine Funktionen: die eine merkt sich den
    Body, die andere den Statuscode der Antwort. Die Anfrage selbst läuft unverändert.
 3. Nach der Antwort: Status unter 400 → `_write()` in einem eigenen Thread (die Datenbank arbeitet

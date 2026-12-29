@@ -16,6 +16,7 @@ import {
   today,
   toDecimalText,
 } from "../materials-helpers.js";
+import { BOOKED_EVENT } from "../../../shared/agent/agent.js";
 
 const KIND_LABEL = { material: "Material", travel: "Fahrt" };
 const STATUS_LABEL = { confirmed: "Gebucht", draft: "Entwurf" };
@@ -326,6 +327,7 @@ export function render(container) {
   materialQuantity.addEventListener("input", updateButtons);
   travelKm.addEventListener("input", updateButtons);
   vehicleSelect.addEventListener("change", updateButtons);
+  window.addEventListener(BOOKED_EVENT, loadProject); // im Chat gebucht (F8)
 
   materialForm.addEventListener("submit", async (event) => {
     event.preventDefault();
