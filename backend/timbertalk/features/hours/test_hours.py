@@ -418,3 +418,30 @@ def test_werkzeug_abfragen_zeigt_mit_recht_alle(example_data: Session) -> None:
         {"mitarbeiter_id": 2, "mitarbeiter": "Tom", "stunden": "7.00"},
     ]
     assert result["daten"]["je_projekt"][0] == {"projekt_id": 17, "stunden": "15.50"}
+
+
+# --- Zuletzt verwendete Projekte (Auswahlfeld) ----------------------------------------
+
+
+def test_zuletzt_verwendete_projekte_neueste_zuerst(session: Session) -> None:
+    max_, tom = _person(session, "max"), _person(session, "tom")
+    day = date(2026, 11, 30)
+    for project in (17, 18, 17):
+        _book(session, max_, day, "1", project)
+    _book(session, max_, day, "1", None, "Werkstatt")  # ohne Projekt: zählt nicht
+    _book(session, tom, day, "1", 99)
+    assert service.recent_projects(session, max_) == [17, 18]
+    # Was jemand für andere bucht, hat er auch zuletzt verwendet.
+    data = HoursIn(work_date=day, hours=Decimal("1"), project_id=42, account_id=tom)
+    service.book(session, data, max_, may_manage=True)
+    assert service.recent_projects(session, max_) == [42, 17, 18]
+    for project in range(1, 8):
+        _book(session, max_, day, "1", project)
+    assert service.recent_projects(session, max_) == [7, 6, 5, 4, 3]
+
+
+def test_api_zuletzt_verwendete_projekte(client_as: Callable[[str], TestClient]) -> None:
+    geselle = client_as("journeyman")
+    assert geselle.get("/api/hours/recent-projects").json() == []
+    geselle.post("/api/hours", json={"work_date": "2026-11-30", "hours": "8", "project_id": 17})
+    assert geselle.get("/api/hours/recent-projects").json() == [17]

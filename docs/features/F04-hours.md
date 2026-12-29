@@ -16,7 +16,9 @@ Im Reiter „Buchungen“ öffnet der Geselle abends den Abschnitt „Stunden“
 steht z. B. „Carport Berger, 07:00–16:00, Projekt 17, 8,5 Stunden“ – die Arbeitszeit laut Kalender
 minus gesetzlicher Pause. Er prüft, ändert wenn nötig die Stunden und tippt auf „Ausgewählte
 bestätigen“. Was nicht im Kalender stand, bucht er unter „Weitere Stunden“. Darunter sieht er,
-was er diese Woche gebucht hat, mit Summe und der Summe je Projekt. Hat er sich vertippt, tippt
+was er diese Woche gebucht hat, mit Summe und der Summe je Projekt. Das Projekt wählt er in einem
+Suchfeld: Oben stehen seine zuletzt verwendeten, oder er tippt Kunde, Kundennummer, Adresse,
+Projekt oder Projektnummer. Hat er sich vertippt, tippt
 er bei der Buchung auf „Ändern“, korrigiert Tag, Stunden, Projekt oder Text und speichert.
 Meister und Verwaltung sehen die Stunden aller und zusätzlich die Summe je Mitarbeiter.
 
@@ -41,7 +43,10 @@ Im Meeting wird genau das vorgeführt:
    die Summen rechnet das Backend. Ein Test prüft 0,1 + 0,2 = 0,30.
 8. Die vier Werkzeuge stehen im Katalog (Name, deutsche Beschreibung, JSON-Schema, Beispiel); ein
    Test ruft jedes mit seinem Beispiel auf und erhält genau das dokumentierte Ergebnis.
-9. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
+9. Im Feld „Projekt“ stehen vor dem Tippen die zuletzt verwendeten Projekte oben. „Berger“, die
+   Kundennummer, die Straße und die Projektnummer finden jeweils das Projekt. Steht Text im Feld,
+   ohne dass etwas gewählt ist, bleibt „Buchen“ gesperrt.
+10. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## KI-Werkzeuge (S-09, Schnittstelle S-13)
 
@@ -69,8 +74,8 @@ noch mit dem Wortlaut von S-13 abzugleichen (S-13 liegt nicht im Repository).
 
 - **Stundenkosten in den Projektkosten (F5):** `project_costs()` rechnet Stunden noch mit 0. Dafür
   braucht es die Zuordnung Person → Stundensatz aus dem Feature Mitarbeitende.
-- **Prüfen, ob es das Projekt gibt:** Die Projektnummer bleibt eine Zahl; die Prüfung gegen F3
-  kommt in einem eigenen Schritt.
+- **Prüfen in der API, ob es das Projekt gibt:** Die Oberfläche bietet nur vorhandene Projekte an.
+  Die API nimmt weiter jede Projektnummer; die Prüfung gegen F3 kommt in einem eigenen Schritt.
 - **Entwürfe bestätigen in der Oberfläche:** `confirm_draft()` und `discard_draft()` gibt es nur
   im Service. Die gemeinsame Bestätigung baut F7 (wie bei F3 und F5).
 - **Bestehende Test-Buchungen übernehmen:** Die Grundversion speicherte Minuten in `hours_entry`.

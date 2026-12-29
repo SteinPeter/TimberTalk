@@ -1,6 +1,6 @@
 # F4 – Stunden buchen (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F04-hours.md` · **Pate:** offen · **Stand:** 2026-12-13
+> **Steckbrief:** `docs/features/F04-hours.md` · **Pate:** offen · **Stand:** 2026-12-29
 
 ## Dateien
 
@@ -12,6 +12,7 @@
 | `backend/timbertalk/features/hours/tools.py` | KI-Werkzeuge nach S-09 (Schnittstelle S-13) mit eigenem Katalog `TOOLS` und `call_tool()`. |
 | `backend/timbertalk/features/hours/test_hours.py` | Tests für Service, Endpunkte und Werkzeuge (jedes Werkzeug mit seinem Beispiel). |
 | `frontend/features/bookings/sections/hours.js` | Abschnitt „Stunden“: Tag wählen, Vorschläge bestätigen, von Hand buchen, Woche mit „Ändern“ (Fenster) und „Löschen“, Summen je Projekt und je Mitarbeiter. |
+| `frontend/features/bookings/project-choices.js` | Projekte für das Auswahlfeld, auch für „Material und Fahrten“ (F5): `loadProjectChoices()` verbindet `GET /api/projects` mit `GET /api/customers`, `projectPicker()` baut das Feld auf `shared/picker.js`. |
 
 In gemeinsamen Dateien geändert:
 
@@ -28,6 +29,7 @@ In gemeinsamen Dateien geändert:
 | `GET /api/hours/suggestions?day=` | `hours.book_own` | `suggestions()` | Termine dieser Person an dem Tag (ohne Abwesenheiten) mit vorgeschlagenen Stunden und `booked`. |
 | `GET /api/hours?start=&end=&account_id=&project_id=` | angemeldet | `list_hours()` | Gebuchte Stunden (höchstens 62 Tage); ohne `hours.view_all` nur die eigenen. |
 | `GET /api/hours/summary?start=&end=&account_id=&project_id=` | angemeldet | `summarize_hours()` | Summe gesamt, je Projekt und je Mitarbeiter (höchstens 366 Tage); sieht dasselbe wie die Liste. |
+| `GET /api/hours/recent-projects` | angemeldet | `recent_projects()` | Die fünf Projektnummern, auf die dieses Konto zuletzt gebucht hat (auch für andere), die neueste zuerst. |
 | `POST /api/hours` | `hours.book_own` | `book()` | Stunden buchen; mit `account_id` für andere (nur mit `hours.manage`). |
 | `POST /api/hours/confirm-day` | `hours.book_own` | `confirm_day()` | Mehrere Vorschläge auf einmal – alle oder keiner. |
 | `PUT /api/hours/{id}` | angemeldet | `update_hours()` | Tag, Stunden, Projekt, Text und Notiz ändern; eigene, fremde nur mit `hours.manage`. Die Person bleibt. |
@@ -101,6 +103,7 @@ es noch keine Migrationen gibt, entsteht `hours_booking` beim Start von selbst n
 
 ## Abhängigkeiten zu anderen Features
 
+- F2 und F3, nur im Frontend: `project-choices.js` holt Kunden und Projekte über deren API.
 - F8 `planning`: `service.list_entries()`, `models.ABSENCE_KINDS`.
 - Benutzt wird F4 von F14 `employees` über `service.minutes_per_day()` (gebuchte Minuten je Tag
   über einen beliebig langen Zeitraum, für das Stundenkonto) und `to_hours()`/`to_minutes()`.

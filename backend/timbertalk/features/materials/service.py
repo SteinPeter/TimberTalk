@@ -15,7 +15,7 @@
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, func, select
 
 from timbertalk.features.materials.models import (
     KIND_MATERIAL,
@@ -31,6 +31,7 @@ from timbertalk.features.materials.models import (
     MaterialItem,
     MaterialPrice,
     ProjectCosts,
+    RecentChoices,
     TravelVehicle,
 )
 from timbertalk.features.planning import service as planning
@@ -39,6 +40,7 @@ from timbertalk.features.projects import service as projects
 CENT = Decimal("0.01")
 MAX_LOGO_LENGTH = 500_000  # Zeichen, reicht für ein Logo von rund 350 KB
 MAX_SEARCH_RESULTS = 10
+MAX_RECENT = 5  # „Zuletzt verwendet“ in den Auswahlfeldern
 MAX_AMOUNT = Decimal("1000000")  # größte erlaubte Zahl für Mengen, km, Preise und Sätze
 
 
@@ -486,6 +488,27 @@ def list_bookings(session: Session, project_id: int, show_prices: bool = True) -
         .order_by(Booking.booking_date, Booking.id)
     )
     return [booking_info(session, booking, show_prices) for booking in session.exec(statement)]
+
+
+def recent_choices(session: Session) -> RecentChoices:
+    """Worauf und was im Betrieb zuletzt gebucht wurde – für „Zuletzt verwendet“ beim Buchen.
+
+    Gilt für alle gemeinsam: Eine Materialbuchung merkt sich nicht, wer sie eingetragen hat.
+    """
+
+    def newest(column) -> list[int]:
+        statement = (
+            select(column)
+            .where(col(column).is_not(None))
+            .group_by(column)
+            .order_by(func.max(Booking.id).desc())
+            .limit(MAX_RECENT)
+        )
+        return list(session.exec(statement))
+
+    return RecentChoices(
+        project_ids=newest(Booking.project_id), material_ids=newest(Booking.material_id)
+    )
 
 
 def project_costs(session: Session, project_id: int) -> ProjectCosts:

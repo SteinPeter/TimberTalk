@@ -38,6 +38,7 @@ from timbertalk.features.materials.models import (
     MaterialPrice,
     PriceIn,
     ProjectCosts,
+    RecentChoices,
     TravelBookingIn,
 )
 
@@ -149,6 +150,11 @@ def list_bookings(
     session: Session = Depends(get_session),
 ) -> list[BookingInfo]:
     return _run(service.list_bookings, session, project_id, show_prices)
+
+
+@router.get("/recent")
+def recent_choices(session: Session = Depends(get_session)) -> RecentChoices:
+    return service.recent_choices(session)
 
 
 @router.post("/bookings/material", status_code=201, summary="Material buchen")

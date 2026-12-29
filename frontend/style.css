@@ -2174,8 +2174,8 @@ button.planning-chip[draggable="true"] {
 
 .hours-suggestion {
   display: grid;
-  grid-template-columns: 1fr 7rem 6rem;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 6rem;
+  align-items: start;
   gap: 0.5rem 0.75rem;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--line);
@@ -2212,11 +2212,7 @@ button.planning-chip[draggable="true"] {
 
 @media (max-width: 30rem) {
   .hours-suggestion {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .hours-suggestion .form-check {
-    grid-column: 1 / -1;
+    grid-template-columns: 1fr;
   }
 }
 
@@ -3581,5 +3577,144 @@ textarea {
 }
 
 .hours-sum-table tbody th {
+  font-weight: 400;
+}
+
+/* --- Auswahlfeld mit Suche (shared/picker.js) --- */
+
+.picker {
+  position: relative;
+}
+
+.picker input {
+  padding-right: 2.75rem; /* Platz für × */
+  text-overflow: ellipsis;
+}
+
+/* In den Vorschlägen steht die Beschriftung schon darüber. */
+.hours-small-field .form-field {
+  margin-top: 0;
+}
+
+.picker-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+/* Ein kleiner Winkel nach unten, aus zwei Rahmenlinien. */
+.picker-arrow {
+  position: absolute;
+  top: 1.05rem;
+  right: 1.1rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.picker-arrow[hidden],
+.picker-clear[hidden],
+.picker-list[hidden],
+.picker-hint[hidden] {
+  display: none;
+}
+
+.picker-clear:hover {
+  color: var(--text);
+}
+
+.picker input:focus-visible,
+.picker-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.picker-list {
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  max-height: min(22rem, 50vh);
+  padding: 0.3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 1rem;
+  font-weight: 400;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 20%);
+}
+
+.picker-group {
+  padding: 0.5rem 0.6rem 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.picker-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.picker-option small {
+  color: var(--muted);
+}
+
+/* Gewählt: fett. Mit Pfeiltaste oder Maus erreicht: hinterlegt, per Tastatur zusätzlich umrandet. */
+.picker-option[aria-selected="true"] .picker-title {
+  font-weight: 700;
+}
+
+.picker-option:hover,
+.picker-active {
+  background: var(--page);
+}
+
+.picker-active {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.picker-note {
+  margin: 0;
+  padding: 0.6rem;
+  color: var(--muted);
+}
+
+/* Nur für Bildschirmleser: Zahl der Treffer. */
+.picker-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hours-suggestion .picker-hint {
   font-weight: 400;
 }

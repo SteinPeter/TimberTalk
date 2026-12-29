@@ -31,10 +31,14 @@ Im Meeting wird genau das vorgeführt:
    Ein automatischer Test ruft jedes Werkzeug mit seinem Beispiel auf und bekommt das
    dokumentierte Ergebnis. Falsche Angaben werden mit dem Namen des Feldes abgelehnt; bei einem
    unbekannten Projekt fragt das Werkzeug nach und bietet die vorhandenen an.
-6. **Nur auf echte Projekte (F3):** Das Projekt wird aus einer Liste gewählt. Eine Nummer, die es
+6. **Suchen und zuletzt verwendet:** Projekt und Material wählt man in Suchfeldern. Vor dem Tippen
+   stehen die zuletzt im Betrieb gebuchten oben. Projekte findet man über Kunde, Kundennummer,
+   Adresse, Projekt und Projektnummer, Materialien über Name, Kategorie, Einheit und Nummer
+   („80x200“ findet „80×200“).
+7. **Nur auf echte Projekte (F3):** Das Projekt wird aus der Liste gewählt. Eine Nummer, die es
    nicht gibt, lehnt auch die API ab (404); auf ein archiviertes Projekt wird nicht mehr gebucht,
    seine Buchungen und Kosten bleiben lesbar.
-7. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
+8. `uv run pytest`, `uv run ruff check .` und `uv run ruff format --check .` sind grün.
 
 ## Nicht dabei
 
@@ -47,6 +51,8 @@ Im Meeting wird genau das vorgeführt:
   zeigt F9. Hier werden sie hinterlegt.
 - **Der gemeinsame Werkzeugkatalog** `@werkzeug` aus S-09 (F7, `drafts/`). Bis er da ist, hat dieses Feature
   einen eigenen kleinen Katalog mit denselben Feldern.
+- **„Zuletzt verwendet“ je Person:** Eine Materialbuchung merkt sich nicht, wer sie eingetragen hat;
+  die Liste gilt deshalb für alle gemeinsam. Bei den Stunden ist sie persönlich.
 - **Buchungen ändern oder löschen** und der Preisverlauf in der Oberfläche. Die API kennt den
   Preisverlauf (`GET /api/materials/items/{id}/prices`); die Oberfläche zeigt nur den aktuellen Preis.
 

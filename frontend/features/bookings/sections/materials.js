@@ -1,5 +1,6 @@
 // Der Abschnitt „Material und Fahrten“ im Reiter „Buchungen“ (Feature F5):
 // Man wählt ein Projekt, bucht Material und Fahrten darauf und sieht die Gesamtkosten.
+// Projekt und Material wählt man in Suchfeldern (shared/picker.js): zuletzt verwendete oder Text.
 // Eingetragen ist der Abschnitt in bookings/sections.js.
 // Ohne das Recht „finance.view“ (z. B. Gesellen, F10) bleiben Preise, Beträge und Gesamtkosten
 // ausgeblendet; buchen geht trotzdem – den Preis setzt das Backend.
@@ -8,6 +9,7 @@
 
 import { getJson, sendJson } from "../../../shared/api.js";
 import { el, field, messageBox } from "../../../shared/dom.js";
+import { picker } from "../../../shared/picker.js";
 import { can } from "../../../shared/session.js";
 import {
   formatDate,
@@ -16,6 +18,7 @@ import {
   today,
   toDecimalText,
 } from "../materials-helpers.js";
+import { loadProjectChoices, projectPicker } from "../project-choices.js";
 
 const KIND_LABEL = { material: "Material", travel: "Fahrt" };
 const STATUS_LABEL = { confirmed: "Gebucht", draft: "Entwurf" };
@@ -35,8 +38,14 @@ export function render(container) {
 
   // --- Projekt wählen ---
   // Zur Auswahl stehen alle Projekte aus F3, die nicht archiviert sind.
-  const projectSelect = el("select", {});
-  const projectField = field("Projekt", projectSelect);
+  const projectSelect = projectPicker("Projekt", {
+    onChange: (value) => {
+      projectId = value;
+      materialMessage.clear();
+      travelMessage.clear();
+      loadProject();
+    },
+  });
   const projectsEmpty = el(
     "p",
     { class: "empty", hidden: true },
@@ -47,7 +56,11 @@ export function render(container) {
   const costs = el("dl", { class: "materials-costs", hidden: !showPrices });
 
   // --- Material buchen ---
-  const materialSelect = el("select", { required: "" });
+  const materialSelect = picker("Material", {
+    placeholder: "Name, Kategorie oder Nummer",
+    allLabel: "Materialien",
+    onChange: () => showPriceHint(),
+  });
   const materialDate = el("input", { type: "date", required: "", value: today() });
   const materialQuantity = el("input", {
     type: "text",
@@ -66,7 +79,7 @@ export function render(container) {
     "form",
     { class: "form", novalidate: "" },
     el("h2", {}, "Material buchen"),
-    field("Material", materialSelect),
+    materialSelect.box,
     el(
       "div",
       { class: "form-row" },
@@ -150,7 +163,7 @@ export function render(container) {
     el(
       "section",
       { class: "materials-section" },
-      projectField,
+      projectSelect.box,
       projectsEmpty,
       message,
       work,
@@ -198,9 +211,11 @@ export function render(container) {
   }
 
   function showPriceHint() {
-    const material = materials.find((m) => String(m.id) === materialSelect.value);
-    if (!material) {
+    const material = materials.find((m) => m.id === materialSelect.value);
+    if (materials.length === 0) {
       priceHint.textContent = "Im Materialstamm (Einstellungen) ist noch kein Material angelegt.";
+    } else if (!material) {
+      priceHint.textContent = "";
     } else if (!showPrices) {
       priceHint.textContent = "Der Preis wird beim Buchen automatisch übernommen.";
     } else if (material.preis === null) {
@@ -216,7 +231,7 @@ export function render(container) {
 
   // Die Knöpfe sind erst aktiv, wenn die Angaben stimmen (prüfen, während man tippt).
   function updateButtons() {
-    const material = materials.find((m) => String(m.id) === materialSelect.value);
+    const material = materials.find((m) => m.id === materialSelect.value);
     const quantityOk = toDecimalText(materialQuantity.value) !== null;
     const priceOk = !showPrices || material?.preis !== null;
     materialButton.disabled = !(material && priceOk && quantityOk);
@@ -230,10 +245,18 @@ export function render(container) {
       return;
     }
     try {
-      const bookings = await getJson(`/api/materials/bookings?project_id=${projectId}`);
+      const wanted = projectId;
+      const [bookings, projectCosts] = await Promise.all([
+        getJson(`/api/materials/bookings?project_id=${wanted}`),
+        showPrices ? getJson(`/api/materials/projects/${wanted}/costs`) : null,
+      ]);
+      // Inzwischen ein anderes Projekt gewählt? Dann gehört die Antwort nicht mehr hierher.
+      if (wanted !== projectId) {
+        return;
+      }
       showBookings(bookings);
-      if (showPrices) {
-        showCosts(await getJson(`/api/materials/projects/${projectId}/costs`));
+      if (projectCosts) {
+        showCosts(projectCosts);
       }
     } catch (error) {
       message.show(error.message, true);
@@ -242,29 +265,21 @@ export function render(container) {
 
   // Die Auswahl der Projekte. Das gewählte Projekt bleibt gewählt, solange es noch dabei ist.
   async function loadProjects() {
-    let projects;
+    let choices;
+    let recent;
     try {
-      projects = await getJson("/api/projects");
+      [choices, recent] = await Promise.all([loadProjectChoices(), getJson("/api/materials/recent")]);
     } catch (error) {
       message.show(error.message, true);
       return;
     }
-    projectField.hidden = projects.length === 0;
-    projectsEmpty.hidden = projects.length > 0;
-    projectSelect.replaceChildren(
-      el("option", { value: "" }, "Bitte Projekt wählen …"),
-      ...projects.map((project) =>
-        el(
-          "option",
-          { value: String(project.id) },
-          `${project.name} – ${project.customer_name} (Nr. ${project.id})`,
-        ),
-      ),
-    );
-    const stillThere = projects.some((project) => project.id === projectId);
-    projectSelect.value = stillThere ? String(projectId) : "";
+    projectSelect.box.hidden = choices.items.length === 0;
+    projectsEmpty.hidden = choices.items.length > 0;
+    projectSelect.setChoices(choices, recent.project_ids);
+    const stillThere = choices.items.some((item) => item.id === projectId);
     if (!stillThere && projectId !== null) {
       projectId = null;
+      projectSelect.setValue(null);
       await loadProject();
     }
   }
@@ -298,31 +313,33 @@ export function render(container) {
 
   async function loadMaterials() {
     try {
-      materials = await getJson("/api/materials/items");
+      const [list, recent] = await Promise.all([getJson("/api/materials/items"), getJson("/api/materials/recent")]);
+      materials = list;
+      materialSelect.setItems(
+        materials.map((m) => ({
+          id: m.id,
+          title: `${m.name} (${m.einheit})`,
+          detail: [m.kategorie, `Nr. ${m.id}`].filter(Boolean).join(" · "),
+        })),
+        recent.material_ids,
+      );
     } catch (error) {
       materials = [];
       message.show(error.message, true);
     }
-    materialSelect.replaceChildren(
-      ...materials.map((m) => el("option", { value: String(m.id) }, `${m.name} (${m.einheit})`)),
-    );
     showPriceHint();
   }
 
   // --- Bedienen ---
 
-  projectSelect.addEventListener("change", () => {
-    projectId = projectSelect.value ? Number(projectSelect.value) : null;
-    loadProject();
-  });
-  // app.js baut jeden Reiter nur einmal auf. Damit neue Projekte in der Auswahl erscheinen, wird
-  // sie bei jeder Rückkehr zu „Buchungen“ neu geladen.
+  // app.js baut jeden Reiter nur einmal auf. Damit neue Projekte und Materialien in der Auswahl
+  // erscheinen, wird sie bei jeder Rückkehr zu „Buchungen“ neu geladen.
   window.addEventListener("hashchange", () => {
     if (window.location.hash === "#bookings") {
       loadProjects();
+      loadMaterials();
     }
   });
-  materialSelect.addEventListener("change", showPriceHint);
   materialQuantity.addEventListener("input", updateButtons);
   travelKm.addEventListener("input", updateButtons);
   vehicleSelect.addEventListener("change", updateButtons);
@@ -333,15 +350,14 @@ export function render(container) {
     try {
       await sendJson("POST", "/api/materials/bookings/material", {
         project_id: projectId,
-        material_id: Number(materialSelect.value),
+        material_id: materialSelect.value,
         quantity: toDecimalText(materialQuantity.value),
         booking_date: materialDate.value,
       });
-      const name = materialSelect.selectedOptions[0].textContent;
-      materialMessage.show(`Gebucht: ${materialQuantity.value.trim()} × ${name}.`);
+      materialMessage.show(`Gebucht: ${materialQuantity.value.trim()} × ${materialSelect.text}.`);
       materialQuantity.value = "";
       updateButtons();
-      await loadProject();
+      await Promise.all([loadProject(), loadProjects(), loadMaterials()]);
     } catch (error) {
       materialMessage.show(error.message, true);
     }
@@ -361,7 +377,7 @@ export function render(container) {
       travelMessage.show(`Gebucht: Fahrt über ${travelKm.value.trim()} km mit ${vehicle}.`);
       travelKm.value = "";
       updateButtons();
-      await loadProject();
+      await Promise.all([loadProject(), loadProjects()]);
     } catch (error) {
       travelMessage.show(error.message, true);
     }
