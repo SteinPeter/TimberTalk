@@ -795,3 +795,23 @@ def test_kilometersatz_sieht_nur_wer_preise_sehen_darf(
     assert client_as("journeyman").get("/api/planning/resources").json()[0]["rate_per_km"] is None
     zu_hoch = client.put(f"/api/planning/resources/{vehicle_id}/rate", json={"rate_per_km": "55"})
     assert zu_hoch.status_code == 422
+
+
+def test_api_zuletzt_gebuchte_projekte_und_materialien(client: TestClient) -> None:
+    assert client.get("/api/materials/recent").json() == {"project_ids": [], "material_ids": []}
+    first, second = _material_mit_preis(client), _material_mit_preis(client)
+    for project_id, material_id in [(20260001, first), (20260002, second), (20260001, first)]:
+        booked = client.post(
+            "/api/materials/bookings/material",
+            json={
+                "project_id": project_id,
+                "material_id": material_id,
+                "quantity": "1",
+                "booking_date": "2026-12-03",
+            },
+        )
+        assert booked.status_code == 201
+    assert client.get("/api/materials/recent").json() == {
+        "project_ids": [20260001, 20260002],
+        "material_ids": [first, second],
+    }

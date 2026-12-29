@@ -10,7 +10,7 @@ import json
 from datetime import UTC, date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlmodel import Session, col, select, update
+from sqlmodel import Session, col, func, select, update
 
 from timbertalk.features.accounts import service as accounts
 from timbertalk.features.hours.models import (
@@ -36,6 +36,7 @@ DEFAULT_DAY_MINUTES = 8 * 60
 BREAKS = [(9 * 60, 45), (6 * 60, 30)]
 MAX_HOURS_PER_ENTRY = Decimal(16)
 MAX_RANGE_DAYS = 62  # Liste der Buchungen
+MAX_RECENT_PROJECTS = 5  # „Zuletzt verwendet“ in der Projektauswahl
 MAX_SUMMARY_DAYS = 366  # Summen: bis zu einem Jahr, z. B. für ein ganzes Projekt
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -369,6 +370,24 @@ def summarize_hours(
         ],
         per_person=sorted(people, key=lambda p: (p.person.casefold(), p.account_id)),
     )
+
+
+def recent_projects(session: Session, account_id: int) -> list[int]:
+    """Die Projektnummern, auf die diese Person zuletzt gebucht hat, die neueste zuerst.
+
+    Es zählt, wann gebucht wurde, nicht für welchen Tag – und auch, was sie für andere gebucht hat.
+    """
+    statement = (
+        select(HoursBooking.project_id)
+        .where(
+            col(HoursBooking.project_id).is_not(None),
+            (HoursBooking.account_id == account_id) | (HoursBooking.created_by == account_id),
+        )
+        .group_by(col(HoursBooking.project_id))
+        .order_by(func.max(HoursBooking.id).desc())
+        .limit(MAX_RECENT_PROJECTS)
+    )
+    return list(session.exec(statement))
 
 
 def minutes_per_day(session: Session, account_id: int, start: date, end: date) -> dict[date, int]:

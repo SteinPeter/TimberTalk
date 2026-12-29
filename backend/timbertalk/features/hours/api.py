@@ -83,6 +83,14 @@ def list_hours(
     )
 
 
+@router.get("/recent-projects")
+def recent_projects(
+    account: Account = Depends(current_account),
+    session: Session = Depends(get_session),
+) -> list[int]:
+    return service.recent_projects(session, account.id)
+
+
 @router.get("/summary")
 def summarize_hours(
     start: date,

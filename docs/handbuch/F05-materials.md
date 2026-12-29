@@ -1,6 +1,6 @@
 # F5 – Material, Fahrten und Preise (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F05-materials.md` · **Pate:** Tingyu Li · **Stand:** 2026-12-23
+> **Steckbrief:** `docs/features/F05-materials.md` · **Pate:** Tingyu Li · **Stand:** 2026-12-29
 
 ## Dateien
 
@@ -26,7 +26,8 @@ In gemeinsamen Dateien geändert (mit Peter oder Anton abzustimmen):
 
 Formulare, Meldungen und Tabellen baut die Oberfläche mit den gemeinsamen Bausteinen: `el()`,
 `field()` und `messageBox()` aus `shared/dom.js`, `getJson()` und `sendJson()` aus `shared/api.js`,
-dazu die Klassen `form-…`, `button…` und `table…` aus `style.css`.
+dazu die Klassen `form-…`, `button…` und `table…` aus `style.css`. Projekt und Material sind
+Auswahlfelder mit Suche aus `shared/picker.js`.
 
 ## Endpunkte
 
@@ -42,6 +43,7 @@ dazu die Klassen `form-…`, `button…` und `table…` aus `style.css`.
 | `PUT /api/materials/hourly-rates` | `save_hourly_rate()` | Legt einen Stundensatz an; gleicher Name ändert den Satz. |
 | `DELETE /api/materials/hourly-rates/{id}` | `delete_hourly_rate()` | Löscht einen Stundensatz. |
 | `GET /api/materials/bookings?project_id=` | `list_bookings()` | Buchungen eines Projekts mit Beschreibung, Betrag und Status. |
+| `GET /api/materials/recent` | `recent_choices()` | Die fünf zuletzt gebuchten Projekte und Materialien (Nummern) im ganzen Betrieb, für „Zuletzt verwendet“. |
 | `POST /api/materials/bookings/material` | `book_material()` | Bucht Material, zählt sofort zu den Kosten. |
 | `POST /api/materials/bookings/travel` | `book_travel()` | Bucht eine Fahrt (km), zählt sofort zu den Kosten. |
 | `GET /api/materials/projects/{id}/costs` | `project_costs()` | Kosten eines Projekts: Stunden, Material, Fahrten, Summe (netto). |
@@ -159,8 +161,8 @@ Dieses Feature ruft auf:
   des Fahrzeugs in der Buchungsliste und `vehicles_with_rate()` im Werkzeug `fahrt_buchen`. Der
   Abschnitt „Material und Fahrten“ holt die Fahrzeuge über `GET /api/planning/resources`.
 - F3 (`projects.service`): `get_project()` prüft die Projektnummer, `list_projects()` liefert die
-  Auswahl für die Rückfrage der Werkzeuge. Der Abschnitt „Material und Fahrten“ holt die Projekte
-  über `GET /api/projects`.
+  Auswahl für die Rückfrage der Werkzeuge. Der Abschnitt „Material und Fahrten“ holt Projekte
+  und Kunden (F2) über `bookings/project-choices.js` (Kapitel F4).
 - Konten (`accounts/deps.py`): `require()` und `can()` für die Rechte.
 
 Andere rufen dieses auf:
