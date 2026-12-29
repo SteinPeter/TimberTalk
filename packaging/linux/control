@@ -1,0 +1,11 @@
+Package: timbertalk
+Version: {version}
+Architecture: {arch}
+Maintainer: TimberTalk <noreply@timbertalk.invalid>
+Installed-Size: {size}
+Depends: libc6, zstd, xdg-utils
+Section: misc
+Priority: optional
+Description: Betriebssoftware für Zimmereien
+ Kunden, Projekte, Kalender und Buchungen von Stunden, Material und Fahrten.
+ Läuft lokal auf dem Rechner im Betrieb.
