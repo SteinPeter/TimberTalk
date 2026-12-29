@@ -139,6 +139,28 @@ def test_api_geselle_sieht_nur_eigene_stunden(
     assert geselle.get("/api/hours/suggestions", params={"day": "2026-11-30"}).json() == []
 
 
+def test_api_ohne_recht_auch_alte_buchungen_nicht_aendern(
+    client: TestClient, client_as: Callable[[str], TestClient]
+) -> None:
+    geselle = client_as("journeyman")
+    body = {"work_date": "2026-11-30", "hours": "8", "project_id": 17}
+    url = f"/api/hours/{geselle.post('/api/hours', json=body).json()['id']}"
+    right = "/api/accounts/roles/journeyman/permissions/hours.book_own"
+    assert client.put(right, json={"allowed": False}).status_code < 300
+
+    # Buchen geht nicht mehr – dann auch nicht über den Umweg einer alten Buchung.
+    change = {**body, "hours": "16"}
+    assert geselle.post("/api/hours", json=body).status_code == 403
+    assert geselle.put(url, json=change).status_code == 403
+    assert geselle.delete(url).status_code == 403
+    params = {"start": "2026-11-30", "end": "2026-11-30"}
+    assert geselle.get("/api/hours", params=params).json()[0]["hours"] == "8.00"  # sehen: ja
+
+    # Der Admin hat „hours.book_own“ nicht, darf mit „hours.manage“ aber weiter korrigieren.
+    assert client.put(url, json=change).status_code == 200
+    assert client.delete(url).status_code == 204
+
+
 # --- Decimal, ändern, Summen ----------------------------------------------------
 
 

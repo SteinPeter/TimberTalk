@@ -1,6 +1,6 @@
 # F4 – Stunden buchen (Handbuch-Kapitel)
 
-> **Steckbrief:** `docs/features/F04-hours.md` · **Pate:** offen · **Stand:** 2026-12-13
+> **Steckbrief:** `docs/features/F04-hours.md` · **Pate:** offen · **Stand:** 2026-12-29
 
 ## Dateien
 
@@ -30,11 +30,13 @@ In gemeinsamen Dateien geändert:
 | `GET /api/hours/summary?start=&end=&account_id=&project_id=` | angemeldet | `summarize_hours()` | Summe gesamt, je Projekt und je Mitarbeiter (höchstens 366 Tage); sieht dasselbe wie die Liste. |
 | `POST /api/hours` | `hours.book_own` | `book()` | Stunden buchen; mit `account_id` für andere (nur mit `hours.manage`). |
 | `POST /api/hours/confirm-day` | `hours.book_own` | `confirm_day()` | Mehrere Vorschläge auf einmal – alle oder keiner. |
-| `PUT /api/hours/{id}` | angemeldet | `update_hours()` | Tag, Stunden, Projekt, Text und Notiz ändern; eigene, fremde nur mit `hours.manage`. Die Person bleibt. |
-| `DELETE /api/hours/{id}` | angemeldet | `delete_hours()` | Eigene Buchung löschen; fremde nur mit `hours.manage`. |
+| `PUT /api/hours/{id}` | `hours.book_own` oder `hours.manage` | `update_hours()` | Tag, Stunden, Projekt, Text und Notiz ändern; eigene, fremde nur mit `hours.manage`. Die Person bleibt. |
+| `DELETE /api/hours/{id}` | `hours.book_own` oder `hours.manage` | `delete_hours()` | Eigene Buchung löschen; fremde nur mit `hours.manage`. |
 
 Fehler: `PermissionError` → 403, `LookupError` → 404, `ValueError` → 422. Eine fremde Buchung ohne
 `hours.manage` gilt als „gibt es nicht“ (404), damit niemand fremde Nummern abtasten kann.
+Wer beide Rechte nicht hat, kann auch seine alten Buchungen nur noch ansehen (`may_change()` in
+`api.py`, sonst 403).
 
 ## Tabellen
 

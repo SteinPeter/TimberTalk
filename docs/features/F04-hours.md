@@ -65,6 +65,9 @@ noch mit dem Wortlaut von S-13 abzugleichen (S-13 liegt nicht im Repository).
 | Stunden aller Mitarbeitenden sehen (`hours.view_all`) | ✓ | ✓ | ✓ | – | – |
 | Stunden für andere buchen, ändern und löschen (`hours.manage`) | ✓ | – | ✓ | – | – |
 
+Eigene Buchungen ändern und löschen gehört zu „Eigene Stunden buchen“: Wird das Recht entzogen,
+kann man seine alten Buchungen nur noch ansehen.
+
 ## Nicht dabei
 
 - **Stundenkosten in den Projektkosten (F5):** `project_costs()` rechnet Stunden noch mit 0. Dafür
