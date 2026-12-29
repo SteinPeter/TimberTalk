@@ -21,7 +21,6 @@ from timbertalk.features.projects.models import (
     STATUS_ANGEFRAGT,
     STATUS_IN_ARBEIT,
     CustomerInfo,
-    CustomerLookupResponse,
     CustomerProjects,
     Project,
     ProjectDraft,
@@ -45,7 +44,6 @@ _NUMBER_ATTEMPTS = 100
 # Felder, die `update_project` und `update_project_draft` annehmen.
 _UPDATE_FIELDS = {
     "customer_id",
-    "customer_name",
     "name",
     "baustelle",
     "status",
@@ -186,88 +184,25 @@ def _merge_schedule(
     return _validate_schedule(start, duration, end)
 
 
-def customers_from_f2_available() -> bool:
-    """Meldet, ob der Service von Feature F2 (`customers/service.py`) schon bereitsteht."""
-    return all(
-        callable(getattr(customers_service, name, None))
-        for name in ("get_customer", "list_customers")
-    )
+def _resolve_customer_for_write(session: Session, customer_id: Any) -> tuple[int, str]:
+    """Prüft die Kundennummer beim Speichern und liefert Nummer und aktuellen Namen aus F2.
 
-
-def _placeholder_name(customer_id: int) -> str:
-    """Der Anzeigename eines Kunden, dessen Namen noch niemand kennt."""
-    return f"Kunde #{customer_id}"
-
-
-def _stored_customer_names(session: Session, except_project: int | None = None) -> dict[int, str]:
-    """Übergang ohne F2: die an Projekten gespeicherten Namen als Kundennummer → Name."""
-    names: dict[int, str] = {}
-    for row in session.exec(select(Project)).all():
-        if row.id != except_project and row.customer_name:
-            names[row.customer_id] = row.customer_name
-    return names
-
-
-def _transition_customer_name(
-    session: Session,
-    customer_id: int,
-    name: Any,
-    except_project: int | None = None,
-) -> str:
-    """Übergang ohne F2: Eine Kundennummer hat nur einen Namen.
-
-    Ist die Nummer schon unter einem anderen Namen bekannt, wird abgelehnt – so hängt ein
-    Tippfehler in der Nummer das Projekt nicht still an einen fremden Kunden.
-    """
-    cleaned = _clean_text(name, "Kundenname")
-    if cleaned == _placeholder_name(customer_id):
-        cleaned = ""
-    known = _stored_customer_names(session, except_project).get(customer_id, "")
-    if cleaned and known and cleaned.casefold() != known.casefold():
-        raise ValueError(
-            f"Kunde {customer_id} ist schon als „{known}“ bekannt. Bitte die Kundennummer "
-            "prüfen oder den Namen leer lassen."
-        )
-    return known or cleaned
-
-
-def _resolve_customer_for_write(
-    session: Session,
-    customer_id: Any,
-    fallback_name: Any = "",
-    except_project: int | None = None,
-) -> tuple[int, str]:
-    """Prüft die Kundennummer beim Speichern.
-
-    Ist F2 (`customers/service.py`) vorhanden, muss der Kunde dort existieren und darf nicht
-    archiviert sein; sein aktueller Name wird übernommen. Ohne F2 ist eine gültige
-    Kundennummer ab 1 Pflicht.
+    Der Kunde muss existieren und darf nicht archiviert sein.
     """
     if customer_id is None:
         raise ValueError(
             "Ein Projekt braucht einen Kunden und lässt sich ohne Kunde nicht speichern."
         )
     cid = _require_id(customer_id, "Kunde")
-
-    if customers_from_f2_available():
-        customer = customers_service.get_customer(session, cid)
-        if customer is None:
-            raise LookupError(f"Kunde {cid} gibt es nicht.")
-        if getattr(customer, "archived", False):
-            raise ValueError(
-                f"Kunde {cid} ({customer.name}) ist archiviert. Bitte zuerst den Kunden "
-                "wiederherstellen."
-            )
-        return cid, customer.name
-
-    return cid, _transition_customer_name(session, cid, fallback_name, except_project)
-
-
-def _customer_name_map(session: Session) -> dict[int, str]:
-    """Baut eine Zuordnung Kundennummer → Name (aus F2, sonst aus den Projekten)."""
-    if customers_from_f2_available():
-        return {c.id: c.name for c in customers_service.list_customers(session)}
-    return _stored_customer_names(session)
+    customer = customers_service.get_customer(session, cid)
+    if customer is None:
+        raise LookupError(f"Kunde {cid} gibt es nicht.")
+    if customer.archived:
+        raise ValueError(
+            f"Kunde {cid} ({customer.name}) ist archiviert. Bitte zuerst den Kunden "
+            "wiederherstellen."
+        )
+    return cid, customer.name
 
 
 def _to_project_info(
@@ -275,22 +210,21 @@ def _to_project_info(
     project: Project,
     customer_names: dict[int, str] | None = None,
 ) -> ProjectInfo:
-    """Macht aus einer Tabellenzeile das Antwortobjekt `ProjectInfo` (inkl. S-03-Felder)."""
-    if customer_names is None:
-        customer_names = _customer_name_map(session)
-    name = customer_names.get(project.customer_id, "")
-    if not name and customers_from_f2_available():
-        # Die Liste von F2 lässt archivierte Kunden weg, deshalb hier einzeln nachfragen.
-        customer = get_customer(session, project.customer_id)
-        if customer is not None:
-            name = customer.name
-    name = name or project.customer_name or _placeholder_name(project.customer_id)
+    """Macht aus einer Tabellenzeile das Antwortobjekt `ProjectInfo` (inkl. S-03-Felder).
 
+    `customer_names` erspart bei Listen die Einzelabfrage je Kunde. Archivierte Kunden stehen
+    nicht darin, für sie wird einzeln nachgefragt.
+    """
+    name = (customer_names or {}).get(project.customer_id, "")
+    if not name:
+        customer = get_customer(session, project.customer_id)
+        # Projekte aus der Zeit vor F2 können auf eine Nummer zeigen, die es dort nicht gibt.
+        name = customer.name if customer else project.customer_name
     return ProjectInfo(
         id=project.id,  # type: ignore[arg-type]
         name=project.name,
         customer_id=project.customer_id,
-        customer_name=name,
+        customer_name=name or f"Kunde #{project.customer_id}",
         baustelle=project.site_address,
         status=project.status,
         start_date=project.start_date,
@@ -325,45 +259,20 @@ def get_project(session: Session, project_id: int) -> ProjectInfo | None:
 
 
 def get_customer(session: Session, customer_id: int) -> CustomerInfo | None:
-    """Liefert einen Kunden mit id und name (S-03). Unbekannte ID → None.
-
-    Delegiert an `customers/service.py` (F2), sobald dort Kunden bereitstehen.
-    Bis dahin liest die Funktion den Kunden aus bereits angelegten Projekten.
-    """
+    """Liefert einen Kunden aus F2 mit id und name (S-03). Unbekannte ID → None."""
     if not _is_id(customer_id):
         return None
-    if customers_from_f2_available():
-        customer = customers_service.get_customer(session, customer_id)
-        if customer is None:
-            return None
-        return CustomerInfo(id=customer.id, name=customer.name)
-
-    statement = select(Project.id).where(Project.customer_id == customer_id).limit(1)
-    if session.exec(statement).first() is None:
-        return None
-    name = _stored_customer_names(session).get(customer_id)
-    return CustomerInfo(id=customer_id, name=name or _placeholder_name(customer_id))
+    customer = customers_service.get_customer(session, customer_id)
+    return CustomerInfo(id=customer.id, name=customer.name) if customer else None
 
 
-def list_customers(session: Session) -> CustomerLookupResponse:
-    """Liefert bekannte Kunden für die Auswahl im Frontend (aus F2 oder aus Projekten).
+def list_customers(session: Session) -> list[CustomerInfo]:
+    """Die Kunden aus F2 für die Auswahl im Frontend, nach Name.
 
-    F2 lässt archivierte Kunden weg – für sie lässt sich kein Projekt anlegen.
+    Archivierte fehlen – für sie lässt sich kein Projekt anlegen.
     """
-    if customers_from_f2_available():
-        source = "customers"
-        items = [
-            CustomerInfo(id=c.id, name=c.name) for c in customers_service.list_customers(session)
-        ]
-    else:
-        source = "fallback"
-        names = _stored_customer_names(session)
-        used = set(session.exec(select(Project.customer_id)).all())
-        items = [
-            CustomerInfo(id=cid, name=names.get(cid) or _placeholder_name(cid)) for cid in used
-        ]
-    items.sort(key=lambda item: (item.name.casefold(), item.id))
-    return CustomerLookupResponse(source=source, customers=items)
+    items = [CustomerInfo(id=c.id, name=c.name) for c in customers_service.list_customers(session)]
+    return sorted(items, key=lambda item: (item.name.casefold(), item.id))
 
 
 # --- Projekte lesen und suchen --------------------------------------------------
@@ -396,7 +305,7 @@ def list_projects(
         Project.id.desc(),  # type: ignore[union-attr]
     )
     rows = session.exec(statement).all()
-    customer_names = _customer_name_map(session)
+    customer_names = {c.id: c.name for c in customers_service.list_customers(session)}
     infos = [_to_project_info(session, row, customer_names) for row in rows]
 
     if text is not None and text.strip():
@@ -438,26 +347,19 @@ def list_customer_projects(
     *,
     include_archived: bool = False,
 ) -> list[CustomerProjects]:
-    """Gruppiert Projekte je Kunde – zeigt auch Kunden ohne Projekt, wenn F2 aktiv ist."""
-    lookup = list_customers(session)
-    all_projects = list_projects(session, include_archived=include_archived)
+    """Gruppiert Projekte je Kunde – zeigt auch Kunden ohne Projekt."""
     by_customer: dict[int, list[ProjectInfo]] = {}
-    for project in all_projects:
+    for project in list_projects(session, include_archived=include_archived):
         by_customer.setdefault(project.customer_id, []).append(project)
 
-    result: list[CustomerProjects] = []
-    seen_ids: set[int] = set()
-    for customer in lookup.customers:
-        seen_ids.add(customer.id)
-        projects = by_customer.get(customer.id, [])
-        if lookup.source == "customers" or projects:
-            result.append(CustomerProjects(customer=customer, projects=projects))
-
-    # Falls noch Projekte zu Kundennummern existieren, die nicht in der Kundenliste stehen.
+    result = [
+        CustomerProjects(customer=customer, projects=by_customer.pop(customer.id, []))
+        for customer in list_customers(session)
+    ]
+    # Übrig sind Projekte von Kunden, die nicht in der Liste stehen, z. B. archivierten.
     for cid, projects in sorted(by_customer.items()):
-        if cid not in seen_ids:
-            customer = CustomerInfo(id=cid, name=projects[0].customer_name)
-            result.append(CustomerProjects(customer=customer, projects=projects))
+        customer = CustomerInfo(id=cid, name=projects[0].customer_name)
+        result.append(CustomerProjects(customer=customer, projects=projects))
     return result
 
 
@@ -515,7 +417,6 @@ def create_project(
     duration_days: int | None = None,
     end_date: date | None = None,
     notes: str = "",
-    customer_name: str = "",
     today: date | None = None,
 ) -> ProjectInfo:
     """Legt ein neues Projekt zu einem Kunden an. Ohne Kunde wird abgelehnt.
@@ -523,7 +424,7 @@ def create_project(
     Die Projektnummer richtet sich nach dem Tag des Anlegens (`today`, sonst heute), nicht nach
     dem geplanten Beginn.
     """
-    cid, resolved_customer_name = _resolve_customer_for_write(session, customer_id, customer_name)
+    cid, customer_name = _resolve_customer_for_write(session, customer_id)
     cleaned_name = _require_text(name, "Projektname")
     cleaned_site = _clean_text(baustelle, "Baustelle")
     checked_status = _require_status(status)
@@ -532,7 +433,7 @@ def create_project(
 
     project = Project(
         customer_id=cid,
-        customer_name=resolved_customer_name,
+        customer_name=customer_name,
         name=cleaned_name,
         site_address=cleaned_site,
         status=checked_status,
@@ -564,22 +465,15 @@ def _clean_changes(
         raise ValueError(f"Unbekannte Felder: {', '.join(unknown)}.")
 
     changes: dict[str, Any] = {}
-    new_customer = "customer_id" in fields and fields["customer_id"] != project.customer_id
-    if new_customer:
-        cid, resolved_name = _resolve_customer_for_write(
-            session, fields["customer_id"], fields.get("customer_name"), project.id
-        )
-        changes["customer_id"] = cid
-        changes["customer_name"] = resolved_name
-    elif "customer_name" in fields and not customers_from_f2_available():
-        cleaned = _transition_customer_name(
-            session, project.customer_id, fields["customer_name"], project.id
-        )
-        changes["customer_name"] = cleaned or project.customer_name
-    elif "customer_id" in fields:
-        # Derselbe Kunde wie bisher: nicht erneut gegen F2 prüfen, sonst ließe sich ein Projekt
-        # eines inzwischen entfernten Kunden gar nicht mehr ändern.
-        changes["customer_id"] = _require_id(fields["customer_id"], "Kunde")
+    if "customer_id" in fields:
+        if fields["customer_id"] != project.customer_id:
+            changes["customer_id"], changes["customer_name"] = _resolve_customer_for_write(
+                session, fields["customer_id"]
+            )
+        else:
+            # Derselbe Kunde wie bisher: nicht erneut gegen F2 prüfen, sonst ließe sich ein
+            # Projekt eines archivierten Kunden gar nicht mehr ändern.
+            changes["customer_id"] = project.customer_id
 
     if "name" in fields:
         changes["name"] = _require_text(fields["name"], "Projektname")

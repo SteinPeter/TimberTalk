@@ -37,8 +37,8 @@ Im Meeting wird genau das vorgeführt:
 
 ## Nicht dabei
 
-- Widgets verschieben per Ziehen, Größe einzelner Widgets von Hand einstellen, Widgets für Projekte und Kunden (die
-  bringen F2 und F3 selbst mit, sobald sie in `main` sind).
+- Widgets verschieben per Ziehen, Größe einzelner Widgets von Hand einstellen, ein Widget für Kunden (das
+  bringt F2 selbst mit).
 
 ## Neues Konzept fürs Team
 

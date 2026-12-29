@@ -28,7 +28,7 @@ DRAFT_STATUS_CONFIRMED = "confirmed"
 DRAFT_STATUS_REJECTED = "rejected"
 
 # Höchstlängen der Textfelder, damit niemand beliebig lange Texte speichert (wie bei den Kunden).
-SHORT_TEXT = 200  # Projektname, Baustelle, Kundenname
+SHORT_TEXT = 200  # Projektname, Baustelle
 LONG_TEXT = 2000  # Notiz
 
 
@@ -43,7 +43,7 @@ class Project(SQLModel, table=True):
     # Die Projektnummer, z. B. 20260001. Vergeben wird sie in service.py, nie von Hand.
     id: int | None = Field(default=None, primary_key=True)
     customer_id: int = Field(index=True)  # Pflichtfeld: Verweis auf den Kunden (F2)
-    customer_name: str = ""  # Anzeigename des Kunden, falls F2 noch nicht aktiv ist
+    customer_name: str = ""  # Name beim Speichern; angezeigt wird der aus F2
     name: str  # z. B. „Carport“ oder „Dachstuhl Sanierung“
     site_address: str = ""  # Baustelle / Ort
     status: str = Field(default=STATUS_ANGEFRAGT, index=True)
@@ -102,13 +102,6 @@ class ProjectInfo(SQLModel):
     version: int = 1
 
 
-class CustomerLookupResponse(SQLModel):
-    """Kundenauswahl für die Projekt-Oberfläche samt Herkunft (`customers` = F2, sonst Übergang)."""
-
-    source: str
-    customers: list[CustomerInfo]
-
-
 class CustomerProjects(SQLModel):
     """Ein Kunde mit allen seinen Projekten (für die Kunden-Projekt-Ansicht und F2)."""
 
@@ -127,7 +120,6 @@ class ProjectCreate(SQLModel):
     duration_days: int | None = None
     end_date: date | None = None
     notes: str = Field(default="", max_length=LONG_TEXT)
-    customer_name: str = Field(default="", max_length=SHORT_TEXT)
 
 
 class ProjectUpdate(SQLModel):
@@ -142,7 +134,6 @@ class ProjectUpdate(SQLModel):
     duration_days: int | None = None
     end_date: date | None = None
     notes: str | None = Field(default=None, max_length=LONG_TEXT)
-    customer_name: str | None = Field(default=None, max_length=SHORT_TEXT)
     archived: bool | None = None
 
 

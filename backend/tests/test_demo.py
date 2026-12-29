@@ -9,6 +9,7 @@ from sqlmodel import Session
 from timbertalk import demo
 from timbertalk.features.accounts import service as accounts
 from timbertalk.features.customers import service as customers
+from timbertalk.features.customers.models import CustomerInput
 from timbertalk.features.hours import service as hours
 from timbertalk.features.materials import service as materials
 from timbertalk.features.planning import service as planning
@@ -71,15 +72,8 @@ def test_bestehende_datenbank_mit_admin_bekommt_den_beispielbetrieb_dazu(session
 
 def test_beispielbetrieb_neben_vorhandenen_projekten(session: Session) -> None:
     """`python -m timbertalk.demo` läuft auch, wenn Kundennummer 1 schon vergeben ist."""
-    if hasattr(customers, "create_customer"):
-        from timbertalk.features.customers.models import CustomerInput
-
-        customer = customers.create_customer(session, CustomerInput(last_name="Müller"))
-        own = projects.create_project(session, customer_id=customer.id, name="Eigenes")
-    else:
-        own = projects.create_project(
-            session, customer_id=1, name="Eigenes", customer_name="Müller"
-        )
+    customer = customers.create_customer(session, CustomerInput(last_name="Müller"))
+    own = projects.create_project(session, customer_id=customer.id, name="Eigenes")
 
     assert demo.seed(session, date(2026, 11, 30)) is True
     by_name = {p.name: p for p in projects.list_projects(session)}
