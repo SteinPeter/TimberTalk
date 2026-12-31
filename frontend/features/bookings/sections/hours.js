@@ -1,12 +1,16 @@
 // Der Abschnitt „Stunden“ im Reiter „Buchungen“ (Feature F4, Grundversion):
 // Abends den Tag bestätigen – was im Kalender stand, ist schon als Vorschlag ausgefüllt
 // (Arbeitszeit laut Kalender minus gesetzlicher Pause, ohne Uhrzeit 8 h). Dazu weitere Stunden
-// von Hand und die Liste der Woche mit Summe. Wer „hours.view_all“ hat, sieht auch alle anderen.
+// von Hand und die Liste der Woche. Jede Buchung lässt sich in einem Fenster ändern oder löschen.
+// Darunter die Summen der Woche je Projekt und je Mitarbeiter – gerechnet vom Backend in Decimal
+// (/api/hours/summary), nicht hier im Browser. Wer „hours.view_all“ hat, sieht auch alle anderen.
+// Das Projekt wählt man in einem Suchfeld (project-choices.js): zuletzt verwendete oder Text.
 // Eingetragen in bookings/sections.js.
 
 import { getJson, sendJson } from "../../../shared/api.js";
 import { el, field, messageBox } from "../../../shared/dom.js";
 import { can, currentAccount } from "../../../shared/session.js";
+import { loadProjectChoices, projectPicker } from "../project-choices.js";
 
 export const id = "hours";
 export const title = "Stunden";
@@ -26,15 +30,29 @@ const shortDate = (text) =>
   parseDate(text).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
 const hoursText = (value) => Number(value).toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
-// „7,5“ oder „7.5“ → „7.5“; keine Zahl → null.
+// „7,5“ oder „7.5“ → „7.5“; keine Zahl oder mehr als zwei Nachkommastellen → null.
 function toDecimalText(input) {
   const text = input.trim().replace(",", ".");
-  return /^\d+(\.\d+)?$/.test(text) ? text : null;
+  return /^\d+(\.\d{1,2})?$/.test(text) ? text : null;
 }
+
+// Stunden als ganze Hundertstel – nur um eine Rückmeldung zu summieren, ohne Kommafehler.
+const toCents = (value) => Math.round(Number(value) * 100);
 
 export function render(container) {
   const viewAll = can("hours.view_all");
+  const mayManage = can("hours.manage");
+  const myId = currentAccount().id;
   let day = isoDate(new Date());
+  let choices = null; // Projekte für die Auswahlfelder, siehe loadChoices()
+  let recentProjects = [];
+  let suggestionPickers = []; // die Auswahlfelder der Vorschläge des Tages
+
+  // „Familie Berger – Carport“ statt nur der Nummer. Archivierte und alte Nummern: „Projekt 17“.
+  const projectName = (projectId) =>
+    choices?.items.find((item) => item.id === projectId)?.title ?? `Projekt ${projectId}`;
+
+  let weekRequest = 0; // nur die Antwort der letzten Anfrage wird angezeigt
 
   // --- Tag wählen ---
   const dayInput = el("input", { type: "date", value: day, "aria-label": "Tag" });
@@ -62,7 +80,7 @@ export function render(container) {
   );
 
   // --- Weitere Stunden von Hand ---
-  const projectInput = el("input", { type: "number", min: "1", step: "1", inputmode: "numeric" });
+  const projectInput = projectPicker("Projekt", { onChange: () => updateBook() });
   const titleInput = el("input", { type: "text", autocomplete: "off", placeholder: "z. B. Aufmaß, Werkstatt" });
   const hoursInput = el("input", { type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "z. B. 2,5" });
   const noteInput = el("textarea", { rows: "1" });
@@ -78,7 +96,7 @@ export function render(container) {
     "form",
     { class: "form", novalidate: "", hidden: true },
     el("h2", {}, "Weitere Stunden"),
-    el("div", { class: "form-row" }, field("Projektnummer", projectInput), field("Wofür", titleInput)),
+    el("div", { class: "form-row" }, projectInput.box, field("Wofür", titleInput)),
     el("div", { class: "form-row" }, field("Stunden", hoursInput), field("Notiz", noteInput)),
     el(
       "div",
@@ -94,7 +112,7 @@ export function render(container) {
     manualToggle.setAttribute("aria-expanded", String(visible));
     if (visible) {
       manualMessage.clear();
-      projectInput.focus();
+      projectInput.input.focus();
     }
   }
   manualToggle.addEventListener("click", () => showManual(true));
@@ -116,15 +134,17 @@ export function render(container) {
     el("table", { class: "table" }, el("thead", {}, el("tr", {})), weekBody, weekFoot),
   );
   const weekMessage = messageBox();
+  const sumsBox = el("div", { class: "hours-sums" });
 
   container.append(
     el("section", { class: "hours-section" }, nav, dayLabel, fromCalendar, manualToggle, manualForm, manualMessage),
-    el("section", { class: "hours-week" }, el("div", { class: "hours-week-head" }, weekTitle, whoSelect), weekMessage, weekEmpty, weekTable),
+    el("section", { class: "hours-week" }, el("div", { class: "hours-week-head" }, weekTitle, whoSelect), weekMessage, weekEmpty, weekTable, sumsBox),
   );
 
   // --- Anzeigen ---
 
   function showSuggestions(list) {
+    suggestionPickers = [];
     if (list.length === 0) {
       suggestionList.replaceChildren(el("p", { class: "planning-free" }, "Für diesen Tag steht nichts im Kalender."));
       confirmButton.hidden = true;
@@ -134,21 +154,25 @@ export function render(container) {
     suggestionList.replaceChildren(
       ...list.map((item) => {
         const box = el("input", { type: "checkbox", checked: !item.booked, disabled: item.booked, "aria-label": `${item.title} bestätigen` });
-        const project = el("input", { type: "number", min: "1", step: "1", inputmode: "numeric", value: item.project_id ?? "", "aria-label": `Projektnummer für ${item.title}` });
+        const project = projectPicker(`Projekt für ${item.title}`, { hideLabel: true, onChange: () => updateConfirm() });
+        project.input.disabled = item.booked;
+        project.setValue(item.project_id, item.project_id && projectName(item.project_id));
+        suggestionPickers.push(project);
         const hours = el("input", { type: "text", inputmode: "decimal", value: hoursText(item.hours), "aria-label": `Stunden für ${item.title}` });
         const row = el(
           "div",
           { class: `hours-suggestion${item.booked ? " hours-booked" : ""}` },
           el("label", { class: "form-check" }, box, el("span", {}, el("strong", {}, item.title), el("small", {}, item.booked ? `${item.time} · schon gebucht` : item.time))),
-          el("label", { class: "hours-small-field" }, el("span", {}, "Projekt"), project),
+          el("div", { class: "hours-small-field" }, el("span", { "aria-hidden": "true" }, "Projekt"), project.box),
           el("label", { class: "hours-small-field" }, el("span", {}, "Stunden"), hours),
         );
         row.read = () => ({
           chosen: box.checked && !item.booked,
+          incomplete: project.incomplete,
           data: {
             work_date: day,
             hours: toDecimalText(hours.value),
-            project_id: project.value ? Number(project.value) : null,
+            project_id: project.value,
             title: item.title,
             calendar_entry_id: item.calendar_entry_id,
           },
@@ -159,6 +183,9 @@ export function render(container) {
         return row;
       }),
     );
+    if (choices) {
+      suggestionPickers.forEach((field) => field.setChoices(choices, recentProjects));
+    }
     updateConfirm();
   }
 
@@ -168,21 +195,25 @@ export function render(container) {
 
   function updateConfirm() {
     const chosen = chosenSuggestions();
-    confirmButton.disabled = chosen.length === 0 || chosen.some((r) => r.data.hours === null);
+    confirmButton.disabled = chosen.length === 0 || chosen.some((r) => r.data.hours === null || r.incomplete);
   }
 
-  function showWeek(list, monday) {
+  function showWeek(list, summary, monday) {
     const showPerson = viewAll && whoSelect.value === "all";
     weekTitle.textContent = `Gebucht in der Woche ab ${shortDate(monday)}`;
     weekEmpty.hidden = list.length > 0;
     weekTable.hidden = list.length === 0;
+    sumsBox.hidden = list.length === 0;
     const headers = ["Tag", ...(showPerson ? ["Person"] : []), "Wofür", "Stunden", ""];
     weekTable.querySelector("thead tr").replaceChildren(
       ...headers.map((text) => el("th", { scope: "col", class: text === "Stunden" ? "hours-number" : "" }, text)),
     );
     weekBody.replaceChildren(
-      ...list.map((entry) =>
-        el(
+      ...list.map((entry) => {
+        const label = `${entry.title || "Stunden"} vom ${shortDate(entry.work_date)}`;
+        // Fremde Buchungen ändern und löschen nur, wer „hours.manage“ hat (prüft auch das Backend).
+        const mine = entry.account_id === myId || mayManage;
+        return el(
           "tr",
           {},
           el("td", {}, shortDate(entry.work_date)),
@@ -190,38 +221,147 @@ export function render(container) {
           el(
             "td",
             {},
-            entry.title || "–",
-            el("small", { class: "audit-area" }, [entry.project_id ? `Projekt ${entry.project_id}` : "", entry.note].filter(Boolean).join(" · ")),
+            entry.title || projectName(entry.project_id),
+            el("small", { class: "audit-area" }, [entry.title && entry.project_id ? projectName(entry.project_id) : "", entry.note].filter(Boolean).join(" · ")),
           ),
           el("td", { class: "hours-number" }, `${hoursText(entry.hours)} h`),
           el(
             "td",
             {},
-            el("button", { type: "button", class: "button-quiet", "aria-label": `Buchung ${entry.title} vom ${shortDate(entry.work_date)} löschen`, onclick: () => remove(entry) }, "Löschen"),
+            mine
+              ? el(
+                  "div",
+                  { class: "hours-actions" },
+                  el("button", { type: "button", class: "button-quiet", "aria-label": `Buchung ${label} ändern`, onclick: () => openEdit(entry) }, "Ändern"),
+                  el("button", { type: "button", class: "button-quiet", "aria-label": `Buchung ${label} löschen`, onclick: () => remove(entry) }, "Löschen"),
+                )
+              : "",
           ),
-        ),
+        );
+      }),
+    );
+    weekFoot.replaceChildren(
+      el(
+        "tr",
+        {},
+        el("th", { scope: "row", colspan: String(headers.length - 2) }, "Summe der Woche"),
+        el("td", { class: "hours-number" }, `${hoursText(summary.total)} h`),
+        el("td", {}),
       ),
     );
-    // Summe je Person (bei „Alle“) oder eine Summe.
-    const sums = new Map();
-    for (const entry of list) {
-      sums.set(entry.person, (sums.get(entry.person) ?? 0) + Number(entry.hours));
-    }
-    const span = headers.length - 2;
-    weekFoot.replaceChildren(
-      ...[...sums].map(([person, sum]) =>
-        el(
-          "tr",
-          {},
-          el("th", { scope: "row", colspan: String(span) }, showPerson ? `Summe ${person}` : "Summe"),
-          el("td", { class: "hours-number" }, `${hoursText(sum)} h`),
-          el("td", {}),
-        ),
+
+    // Summen je Projekt und – bei „Alle Mitarbeitenden“ – je Person, als kleine Tabellen.
+    const sumTable = (caption, firstHeader, rows) =>
+      el(
+        "table",
+        { class: "table hours-sum-table" },
+        el("caption", {}, caption),
+        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, firstHeader), el("th", { scope: "col", class: "hours-number" }, "Stunden"))),
+        el("tbody", {}, ...rows.map(([name, hours]) => el("tr", {}, el("th", { scope: "row" }, name), el("td", { class: "hours-number" }, `${hoursText(hours)} h`)))),
+      );
+    sumsBox.replaceChildren(
+      sumTable(
+        "Je Projekt",
+        "Projekt",
+        summary.per_project.map((item) => [item.project_id ? projectName(item.project_id) : "Ohne Projekt", item.hours]),
       ),
+      ...(showPerson ? [sumTable("Je Mitarbeiter", "Person", summary.per_person.map((item) => [item.person, item.hours]))] : []),
     );
   }
 
+  // --- Buchung ändern (Fenster) ---
+
+  const editDate = el("input", { type: "date", required: "" });
+  const editProject = projectPicker("Projekt", { onChange: () => updateEdit() });
+  const editTitle = el("input", { type: "text", autocomplete: "off" });
+  const editHours = el("input", { type: "text", inputmode: "decimal", autocomplete: "off" });
+  const editNote = el("textarea", { rows: "1" });
+  const editSave = el("button", { type: "submit", class: "button" }, "Speichern");
+  const editCancel = el("button", { type: "button", class: "button-quiet" }, "Abbrechen");
+  const editHint = el("p", { class: "hours-edit-who" });
+  const editMessage = messageBox();
+  const editHoursField = field("Stunden", editHours, "z. B. 7,5");
+  const editHoursHint = editHoursField.querySelector(".form-hint");
+  editHours.setAttribute("aria-describedby", "hours-edit-hint");
+  editHoursHint.id = "hours-edit-hint";
+  const editForm = el(
+    "form",
+    { class: "form", novalidate: "" },
+    el("h2", { id: "hours-edit-title" }, "Buchung ändern"),
+    editHint,
+    el("div", { class: "form-row" }, field("Tag", editDate), editHoursField),
+    el("div", { class: "form-row" }, editProject.box, field("Wofür", editTitle)),
+    field("Notiz", editNote),
+    editMessage,
+    el("div", { class: "form-actions" }, editSave, editCancel),
+  );
+  const editDialog = el("dialog", { class: "hours-dialog", "aria-labelledby": "hours-edit-title" }, editForm);
+  container.append(editDialog);
+  let editing = null;
+
+  // Gleich beim Tippen prüfen und sagen, was nicht passt – nicht erst beim Speichern.
+  const updateEdit = () => {
+    const hoursOk = toDecimalText(editHours.value) !== null;
+    editSave.disabled = !editDate.value || !hoursOk || editProject.incomplete || !(editProject.value || editTitle.value.trim());
+    const wrong = editHours.value.trim() !== "" && !hoursOk;
+    editHoursHint.textContent = wrong ? "Bitte eine Zahl mit höchstens zwei Nachkommastellen, z. B. 7,5." : "z. B. 7,5";
+    editHoursHint.classList.toggle("hours-hint-error", wrong);
+    editHours.setAttribute("aria-invalid", String(wrong));
+  };
+  for (const input of [editDate, editTitle, editHours]) {
+    input.addEventListener("input", updateEdit);
+  }
+  editCancel.addEventListener("click", () => editDialog.close());
+
+  function openEdit(entry) {
+    editing = entry;
+    editHint.textContent = entry.account_id === myId ? "" : `Stunden von ${entry.person}`;
+    editHint.hidden = entry.account_id === myId;
+    editDate.value = entry.work_date;
+    editProject.setValue(entry.project_id, entry.project_id && projectName(entry.project_id));
+    editTitle.value = entry.title;
+    editHours.value = hoursText(entry.hours);
+    editNote.value = entry.note;
+    editMessage.clear();
+    updateEdit();
+    editDialog.showModal();
+    editHours.focus();
+  }
+
+  editForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    editMessage.clear();
+    try {
+      const changed = await sendJson("PUT", `/api/hours/${editing.id}`, {
+        work_date: editDate.value,
+        hours: toDecimalText(editHours.value),
+        project_id: editProject.value,
+        title: editTitle.value,
+        note: editNote.value,
+      });
+      editDialog.close();
+      await loadChoices();
+      await loadDay(); // Vorschläge können sich ändern („schon gebucht“), dann die Woche
+      weekMessage.show(`Geändert: ${hoursText(changed.hours)} h ${changed.title || projectName(changed.project_id)} am ${shortDate(changed.work_date)}`);
+    } catch (error) {
+      editMessage.show(error.message, true);
+    }
+  });
+
   // --- Laden ---
+
+  // Projekte, Kunden und die zuletzt verwendeten für alle Auswahlfelder dieses Abschnitts.
+  async function loadChoices() {
+    try {
+      [choices, recentProjects] = await Promise.all([loadProjectChoices(), getJson("/api/hours/recent-projects")]);
+    } catch (error) {
+      manualMessage.show(error.message, true);
+      return;
+    }
+    for (const field of [projectInput, editProject, ...suggestionPickers]) {
+      field.setChoices(choices, recentProjects);
+    }
+  }
 
   async function loadDay() {
     dayLabel.textContent = longDate(day);
@@ -241,11 +381,17 @@ export function render(container) {
     if (viewAll && whoSelect.value !== "all") {
       params.set("account_id", currentAccount().id);
     }
+    const request = ++weekRequest;
     weekMessage.clear();
     try {
-      showWeek(await getJson(`/api/hours?${params}`), monday);
+      const [list, summary] = await Promise.all([getJson(`/api/hours?${params}`), getJson(`/api/hours/summary?${params}`)]);
+      if (request === weekRequest) {
+        showWeek(list, summary, monday);
+      }
     } catch (error) {
-      weekMessage.show(error.message, true);
+      if (request === weekRequest) {
+        weekMessage.show(error.message, true);
+      }
     }
   }
 
@@ -278,18 +424,19 @@ export function render(container) {
     const items = chosenSuggestions().map((r) => r.data);
     try {
       const booked = await sendJson("POST", "/api/hours/confirm-day", { items });
-      const total = booked.reduce((sum, entry) => sum + Number(entry.hours), 0);
+      const cents = booked.reduce((sum, entry) => sum + toCents(entry.hours), 0);
+      await loadChoices();
       await loadDay(); // erst neu laden – das leert die Meldungen –, dann melden
-      suggestionMessage.show(`Bestätigt: ${hoursText(total)} h am ${shortDate(day)}.`);
+      suggestionMessage.show(`Bestätigt: ${hoursText(cents / 100)} h am ${shortDate(day)}`);
     } catch (error) {
       suggestionMessage.show(error.message, true);
     }
   });
 
   const updateBook = () => {
-    bookButton.disabled = toDecimalText(hoursInput.value) === null || !(projectInput.value || titleInput.value.trim());
+    bookButton.disabled = toDecimalText(hoursInput.value) === null || projectInput.incomplete || !(projectInput.value || titleInput.value.trim());
   };
-  for (const input of [projectInput, titleInput, hoursInput]) {
+  for (const input of [titleInput, hoursInput]) {
     input.addEventListener("input", updateBook);
   }
 
@@ -300,19 +447,28 @@ export function render(container) {
       const booked = await sendJson("POST", "/api/hours", {
         work_date: day,
         hours: toDecimalText(hoursInput.value),
-        project_id: projectInput.value ? Number(projectInput.value) : null,
+        project_id: projectInput.value,
         title: titleInput.value,
         note: noteInput.value,
       });
       manualForm.reset();
+      projectInput.setValue(null);
       updateBook();
       showManual(false);
-      manualMessage.show(`Gebucht: ${hoursText(booked.hours)} h ${booked.title || `Projekt ${booked.project_id}`}.`);
+      manualMessage.show(`Gebucht: ${hoursText(booked.hours)} h ${booked.title || projectName(booked.project_id)}.`);
+      await loadChoices();
       await loadWeek();
     } catch (error) {
       manualMessage.show(error.message, true);
     }
   });
 
-  return loadDay();
+  // app.js baut jeden Reiter nur einmal auf: Bei jeder Rückkehr neue Projekte und Kunden holen.
+  window.addEventListener("hashchange", () => {
+    if (window.location.hash === "#bookings") {
+      loadChoices();
+    }
+  });
+
+  return loadChoices().then(loadDay);
 }

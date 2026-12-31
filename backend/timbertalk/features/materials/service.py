@@ -6,8 +6,8 @@
 # Meldung ist ein deutscher Satz, den man dem Zimmerer direkt zeigen kann. Wo mehrere Dinge
 # zusammen gebucht werden, wird entweder alles gebucht oder nichts.
 #
-# Das Projekt selbst liegt in F3 (projects). Solange es dessen Service nicht gibt, ist die
-# Projektnummer nur eine Zahl und wird nicht geprüft.
+# Das Projekt selbst liegt in F3 (projects). Ob es das Projekt gibt, prüft _require_project() mit
+# projects.service.get_project(); auf ein archiviertes Projekt wird nicht mehr gebucht.
 #
 # Fahrten: Der Kilometersatz kommt vom Fahrzeug (F8, planning.service.vehicle_rate()). Mit
 # welchem Fahrzeug gefahren wurde, steht in der Tabelle materials_travel_vehicle.
@@ -15,7 +15,7 @@
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, func, select
 
 from timbertalk.features.materials.models import (
     KIND_MATERIAL,
@@ -31,14 +31,21 @@ from timbertalk.features.materials.models import (
     MaterialItem,
     MaterialPrice,
     ProjectCosts,
+    RecentChoices,
     TravelVehicle,
 )
 from timbertalk.features.planning import service as planning
+from timbertalk.features.projects import service as projects
 
 CENT = Decimal("0.01")
 MAX_LOGO_LENGTH = 500_000  # Zeichen, reicht für ein Logo von rund 350 KB
 MAX_SEARCH_RESULTS = 10
+MAX_RECENT = 5  # „Zuletzt verwendet“ in den Auswahlfeldern
 MAX_AMOUNT = Decimal("1000000")  # größte erlaubte Zahl für Mengen, km, Preise und Sätze
+
+
+class UnknownProjectError(LookupError):
+    """Das Projekt gibt es nicht. Eigene Klasse, damit ein Werkzeug gezielt nachfragen kann."""
 
 
 def to_cents(value: Decimal) -> Decimal:
@@ -65,9 +72,15 @@ def _require_amount(value: Decimal, label: str) -> Decimal:
     return value
 
 
-def _require_project(project_id: int) -> None:
+def _require_project(session: Session, project_id: int, for_booking: bool = False) -> None:
+    """Prüft in F3, dass es das Projekt gibt – zum Buchen auch, dass es nicht archiviert ist."""
     if not isinstance(project_id, int) or isinstance(project_id, bool) or project_id < 1:
         raise ValueError("Die Projektnummer muss eine positive Zahl sein.")
+    project = projects.get_project(session, project_id)
+    if project is None:
+        raise UnknownProjectError(f"Projekt {project_id} gibt es nicht.")
+    if for_booking and project.archived:
+        raise ValueError(f"Projekt {project_id} ({project.name}) ist archiviert.")
 
 
 # --- Materialstamm --------------------------------------------------------------
@@ -268,7 +281,7 @@ def _new_material_booking(
     design_id: int | None = None,
 ) -> Booking:
     """Baut eine Materialbuchung und legt sie in die Sitzung – ohne zu speichern."""
-    _require_project(project_id)
+    _require_project(session, project_id, for_booking=True)
     material = get_material(session, material_id)
     _require_amount(quantity, "Die Menge")
     if quantity == 0:
@@ -308,7 +321,7 @@ def _new_travel_booking(
     Der Satz je km kommt vom Fahrzeug. Ohne vehicle_id nimmt planning das einzige Fahrzeug mit
     Kilometersatz – gibt es mehrere, muss das Fahrzeug angegeben werden.
     """
-    _require_project(project_id)
+    _require_project(session, project_id, for_booking=True)
     _require_amount(km, "Die Strecke")
     if km == 0:
         raise ValueError("Die Strecke muss größer als 0 km sein.")
@@ -476,7 +489,7 @@ def list_bookings(session: Session, project_id: int, show_prices: bool = True) -
 
     Mit show_prices=False ohne Preis und Betrag – für Konten ohne „finance.view“ (F10).
     """
-    _require_project(project_id)
+    _require_project(session, project_id)
     statement = (
         select(Booking)
         .where(Booking.project_id == project_id)
@@ -487,7 +500,7 @@ def list_bookings(session: Session, project_id: int, show_prices: bool = True) -
 
 def list_confirmed_bookings(session: Session, project_id: int) -> list[Booking]:
     """Liefert nur abrechenbare Material- und Fahrtbuchungen für andere Features."""
-    _require_project(project_id)
+    _require_project(session, project_id)
     statement = (
         select(Booking)
         .where(Booking.project_id == project_id, Booking.status == STATUS_CONFIRMED)
@@ -496,12 +509,30 @@ def list_confirmed_bookings(session: Session, project_id: int) -> list[Booking]:
     return list(session.exec(statement))
 
 
-def project_costs(session: Session, project_id: int) -> ProjectCosts:
-    """Die Kosten eines Projekts in Euro netto. Nur bestätigte Buchungen zählen.
+def recent_choices(session: Session) -> RecentChoices:
+    """Worauf und was im Betrieb zuletzt gebucht wurde – für „Zuletzt verwendet“ beim Buchen.
 
-    Die Stunden kommen aus F4 (hours). Solange es dessen Service nicht gibt, sind sie 0.
+    Gilt für alle gemeinsam: Eine Materialbuchung merkt sich nicht, wer sie eingetragen hat.
     """
-    _require_project(project_id)
+
+    def newest(column) -> list[int]:
+        statement = (
+            select(column)
+            .where(col(column).is_not(None))
+            .group_by(column)
+            .order_by(func.max(Booking.id).desc())
+            .limit(MAX_RECENT)
+        )
+        return list(session.exec(statement))
+
+    return RecentChoices(
+        project_ids=newest(Booking.project_id), material_ids=newest(Booking.material_id)
+    )
+
+
+def project_costs(session: Session, project_id: int) -> ProjectCosts:
+    """Die Kosten eines Projekts in Euro netto, einschließlich bestätigter Arbeitszeit."""
+    _require_project(session, project_id)
     company = get_company(session)
     material = Decimal(0)
     travel = Decimal(0)
@@ -518,14 +549,11 @@ def project_costs(session: Session, project_id: int) -> ProjectCosts:
             material += amount
         else:
             travel += amount
-    # F4 speichert ganze Minuten. Der erste Stundensatz ist der gemeinsame Default, wenn
-    # F4 noch keine feinere Zuordnung nach Mitarbeiter liefert.
-    from timbertalk.features.hours.models import HoursEntry
+    # F4 liefert bestätigte Arbeitszeit in Stunden; der erste Stundensatz ist der gemeinsame
+    # Default, solange keine feinere Zuordnung nach Mitarbeiter gepflegt wird.
+    from timbertalk.features.hours import service as hours_service
 
-    total_minutes = sum(
-        entry.minutes
-        for entry in session.exec(select(HoursEntry).where(HoursEntry.project_id == project_id))
-    )
+    total_minutes = hours_service.project_minutes(session, project_id)
     hourly_rate = session.exec(select(HourlyRate).order_by(HourlyRate.name)).first()
     hours = to_cents(
         Decimal(total_minutes) / Decimal(60) * (hourly_rate.rate if hourly_rate else 0)

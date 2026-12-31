@@ -7,7 +7,7 @@ from sqlmodel import Session
 
 from timbertalk.features.customers import service as customers
 from timbertalk.features.customers.models import CustomerInput
-from timbertalk.features.hours.models import HoursEntry
+from timbertalk.features.hours.models import HoursBooking
 from timbertalk.features.invoices import service, tools
 from timbertalk.features.invoices.models import CancelIn, ConfirmIn, InvoiceCreate
 from timbertalk.features.materials import service as materials
@@ -48,10 +48,10 @@ def _seed(session: Session) -> int:
                 bic="BANKDEFF",
             ),
             HourlyRate(name="Geselle", rate=Decimal("50")),
-            HoursEntry(
+            HoursBooking(
                 account_id=1,
                 work_date=date(2026, 12, 2),
-                minutes=120,
+                hours=Decimal("2"),
                 project_id=project.id,
                 title="Aufbau",
                 created_at=datetime.now(UTC),
@@ -132,3 +132,29 @@ def test_werkzeuge_sind_registriert() -> None:
     for tool in tools.list_tools():
         assert tool.schema_ein["type"] == "object"
         assert tool.beispiel
+
+
+def test_jedes_rechnungswerkzeug_wird_mit_seinem_beispiel_ausgefuehrt(session: Session) -> None:
+    project_id = _seed(session)
+
+    preview_args = tools.TOOLS["rechnung_vorschau"].beispiel | {"projekt_id": project_id}
+    assert tools.call_tool(session, "rechnung_vorschau", preview_args)["status"] == "ok"
+
+    draft_args = tools.TOOLS["rechnung_entwurf_anlegen"].beispiel | {"projekt_id": project_id}
+    draft = tools.call_tool(session, "rechnung_entwurf_anlegen", draft_args)
+    assert draft["status"] == "ok"
+    invoice_id = draft["invoice_id"]
+
+    release_args = tools.TOOLS["rechnung_freigeben"].beispiel | {"rechnung_id": invoice_id}
+    assert tools.call_tool(session, "rechnung_freigeben", release_args)["status"] == "issued"
+
+    xml_args = tools.TOOLS["rechnung_e_rechnung"].beispiel | {"rechnung_id": invoice_id}
+    xml = tools.call_tool(session, "rechnung_e_rechnung", xml_args)
+    assert xml["status"] == "ok"
+    assert "<" in xml["xml"]
+
+    second = service.create_draft(session, InvoiceCreate(project_id=project_id))
+    cancel_args = tools.TOOLS["rechnung_stornieren"].beispiel | {"rechnung_id": second.id}
+    tools.call_tool(session, "rechnung_freigeben", {"rechnung_id": second.id, "bestaetigt": True})
+    cancelled = tools.call_tool(session, "rechnung_stornieren", cancel_args)
+    assert cancelled["status"] == "cancelled"

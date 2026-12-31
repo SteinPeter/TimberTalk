@@ -19,7 +19,7 @@ Fahrzeuge, Maschinen und Doppelbelegungen zuständig.
 | `backend/timbertalk/features/planning/models.py` | Kalender-, Ressourcen-, Urlaubs-, Gantt- und Tagesübersicht-Modelle. |
 | `backend/timbertalk/features/planning/service.py` | Termine, Überschneidungswarnungen, Gantt-Zeiträume, Verschieben, Tagesübersicht, Ressourcen und iCalendar. |
 | `backend/timbertalk/features/planning/api.py` | HTTP-Schnittstelle unter `/api/planning`; Rechte und Fehlerübersetzung. |
-| `backend/timbertalk/features/planning/tools.py` | S-09-Werkzeuge `termin_anlegen`, `termin_verschieben`, `gantt_anzeigen` und `tagesuebersicht`. |
+| `backend/timbertalk/features/planning/tools.py` | S-09-Werkzeuge `termin_anlegen`, `termin_verschieben`, `gantt_anzeigen`, `gantt_verschieben` und `tagesuebersicht`. |
 | `backend/timbertalk/features/planning/test_f12.py` | Prüft automatische Gantt-Aufnahme, Verschieben/Verlängern, Tagesübersicht und Doppelbelegung. |
 | `frontend/features/planning/planning.js` | Kalender-Reiter mit Tag/Woche/Monat, Gantt-Bereich, Tageshinweis und Terminverwaltung. |
 | `frontend/features/planning/dialog.js` | Dialog für das Anlegen und Ändern von Terminen. |
@@ -95,12 +95,13 @@ Termine und die Anzahl noch offener Projekte.
 
 ## Werkzeuge (S-09)
 
-`planning/tools.py` registriert vier Werkzeuge mit deutscher Beschreibung, JSON-Schema und
+`planning/tools.py` registriert fünf Werkzeuge mit deutscher Beschreibung, JSON-Schema und
 Beispiel:
 
 - `termin_anlegen` legt einen Termin an und gibt Termin plus Überschneidungswarnungen zurück.
 - `termin_verschieben` ändert Zeitraum und Personen eines bestehenden Termins.
 - `gantt_anzeigen` liefert Projekte mit ihrem automatisch berechneten Zeitraum.
+- `gantt_verschieben` verschiebt oder verlängert einen Projektbalken mit Versionsprüfung.
 - `tagesuebersicht` liefert Termine und offenen Projektstand für einen Tag.
 
 Fehlende Pflichtfelder werden als Rückfrage ausgegeben; unbekannte oder ungültige Eingaben

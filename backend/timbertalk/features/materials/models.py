@@ -159,10 +159,17 @@ class BookingInfo(SQLModel):
     amount: Decimal | None  # Menge mal Preis, auf Cent gerundet; None wie unit_price
 
 
+class RecentChoices(SQLModel):
+    """Zuletzt gebuchte Projekte und Materialien (Nummern, die neueste zuerst)."""
+
+    project_ids: list[int]
+    material_ids: list[int]
+
+
 class ProjectCosts(SQLModel):
     """Die Kosten eines Projekts in Euro netto. Nur bestätigte Buchungen zählen."""
 
-    hours: Decimal  # kommt mit F4 (Stunden); bis dahin 0
+    hours: Decimal  # Stundenkosten; noch 0, siehe project_costs()
     material: Decimal
     travel: Decimal
     total_net: Decimal

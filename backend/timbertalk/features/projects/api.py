@@ -22,7 +22,7 @@ from timbertalk.features.accounts.deps import require
 from timbertalk.features.accounts.models import Account
 from timbertalk.features.projects import service
 from timbertalk.features.projects.models import (
-    CustomerLookupResponse,
+    CustomerInfo,
     CustomerProjects,
     ProjectArchiveIn,
     ProjectCreate,
@@ -81,12 +81,11 @@ def create_project(
         duration_days=data.duration_days,
         end_date=data.end_date,
         notes=data.notes,
-        customer_name=data.customer_name,
     )
 
 
 @router.get("/customers")
-def list_customers(session: Session = Depends(get_session)) -> CustomerLookupResponse:
+def list_customers(session: Session = Depends(get_session)) -> list[CustomerInfo]:
     return service.list_customers(session)
 
 

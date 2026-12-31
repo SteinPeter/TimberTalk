@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from timbertalk.features.accounts import service as accounts
 from timbertalk.features.accounts.models import Account, Setting
 from timbertalk.features.customers import service as customers
+from timbertalk.features.customers.models import CustomerInput
 from timbertalk.features.employees import service as employees
 from timbertalk.features.employees.models import ContractIn
 from timbertalk.features.hours import service as hours
@@ -80,24 +81,6 @@ def already_seeded(session: Session) -> bool:
     return session.get(Setting, DEMO_MARKER) is not None
 
 
-def _demo_customer(session: Session, number: int, family: str) -> int:
-    """Die Kundennummer für ein Beispielprojekt.
-
-    Kann F2 schon Kunden anlegen, entsteht der Kunde dort. Bis dahin genügt eine Nummer: die
-    gewünschte oder, wenn an ihr schon ein anderer Name hängt, die nächste freie.
-    """
-    if not hasattr(customers, "create_customer"):
-        known = {c.id: c.name for c in projects.list_customers(session).customers}
-        name = f"Familie {family}"
-        while known.get(number, name) != name:
-            number += 1
-        return number
-    from timbertalk.features.customers.models import CustomerInput
-
-    data = CustomerInput(first_name="Familie", last_name=family)
-    return customers.create_customer(session, data).id
-
-
 def seed(session: Session, today: date | None = None) -> bool:
     """Legt den Beispielbetrieb an. Gibt False zurück, wenn er schon da war."""
     if already_seeded(session):
@@ -148,11 +131,11 @@ def seed(session: Session, today: date | None = None) -> bool:
     resource("Abbundmaschine", "machine")
 
     # --- Projekte (F3) ------------------------------------------------------------
-    def project(number, family, name, site, status, start, days) -> int:
+    def project(family, name, site, status, start, days) -> int:
+        data = CustomerInput(first_name="Familie", last_name=family)
         return projects.create_project(
             session,
-            customer_id=_demo_customer(session, number, family),
-            customer_name=f"Familie {family}",
+            customer_id=customers.create_customer(session, data).id,
             name=name,
             baustelle=site,
             status=status,
@@ -161,9 +144,9 @@ def seed(session: Session, today: date | None = None) -> bool:
             today=today,
         ).id
 
-    carport = project(1, "Berger", "Carport", "Potsdam, Lindenstraße 4", "in_arbeit", 0, 10)
-    dach = project(2, "Schulz", "Dachsanierung", "Werder, Seestraße 9", "in_arbeit", 0, 9)
-    gaube = project(3, "Weber", "Dachgaube", "Potsdam, Am Park 3", "geplant", 3, 7)
+    carport = project("Berger", "Carport", "Potsdam, Lindenstraße 4", "in_arbeit", 0, 10)
+    dach = project("Schulz", "Dachsanierung", "Werder, Seestraße 9", "in_arbeit", 0, 9)
+    gaube = project("Weber", "Dachgaube", "Potsdam, Am Park 3", "geplant", 3, 7)
 
     # --- Termine diese und nächste Woche ------------------------------------------
     def entry(title, start, end, people, *, kind="job", times=None, where="", project=None, res=()):

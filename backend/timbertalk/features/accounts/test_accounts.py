@@ -375,13 +375,13 @@ def test_api_konto_aendern_und_zuruecksetzen(client: TestClient) -> None:
 
 def test_api_rollen_und_rechte(client: TestClient, client_as: Callable[[str], TestClient]) -> None:
     geselle = client_as("journeyman")
-    assert geselle.get("/api/materials/projects/1/costs").status_code == 403
+    assert geselle.get("/api/materials/hourly-rates").status_code == 403
 
     matrix = client.put(
         "/api/accounts/roles/journeyman/permissions/finance.view", json={"allowed": True}
     )
     assert matrix.status_code == 200
-    assert geselle.get("/api/materials/projects/1/costs").status_code == 200
+    assert geselle.get("/api/materials/hourly-rates").status_code == 200
 
     falsch = client.put("/api/accounts/roles/journeyman/permissions/zaubern", json={"allowed": 1})
     assert falsch.status_code == 422
@@ -474,12 +474,12 @@ def test_api_rechte_je_konto(client_as: Callable[[str], TestClient]) -> None:
     chef = client_as("owner")
     geselle = client_as("journeyman")
     geselle_id = geselle.get("/api/accounts/me").json()["id"]
-    assert geselle.get("/api/materials/projects/1/costs").status_code == 403
+    assert geselle.get("/api/materials/hourly-rates").status_code == 403
     changed = chef.put(
         f"/api/accounts/{geselle_id}/permissions/finance.view", json={"allowed": True}
     )
     assert changed.status_code == 200
-    assert geselle.get("/api/materials/projects/1/costs").status_code == 200
+    assert geselle.get("/api/materials/hourly-rates").status_code == 200
     assert "finance.view" in geselle.get("/api/accounts/me").json()["permissions"]
     assert geselle.get(f"/api/accounts/{geselle_id}/permissions").status_code == 403
 

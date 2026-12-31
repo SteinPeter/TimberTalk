@@ -2,14 +2,11 @@
 // Materialien anlegen und ihnen Preise mit Gültigkeitsdatum geben.
 // Eingetragen ist der Abschnitt in settings/sections.js.
 
-import { getJson } from "../../../shared/api.js";
+import { getJson, sendJson } from "../../../shared/api.js";
+import { el, field, messageBox } from "../../../shared/dom.js";
 import {
-  el,
-  field,
   formatDate,
   formatEuro,
-  messageBox,
-  sendJson,
   today,
   toDecimalText,
 } from "../../bookings/materials-helpers.js";
@@ -32,10 +29,10 @@ export function render(container) {
   const empty = el("p", { class: "empty" }, "Noch kein Material angelegt.");
   const tableWrap = el(
     "div",
-    { class: "materials-scroll" },
+    { class: "table-scroll" },
     el(
       "table",
-      { class: "materials-table" },
+      { class: "table" },
       el(
         "thead",
         {},
@@ -73,23 +70,23 @@ export function render(container) {
   const unitList = el("datalist", { id: "materials-units" }, ...UNITS.map((u) => el("option", { value: u })));
   const createButton = el(
     "button",
-    { type: "submit", class: "materials-button", disabled: true },
+    { type: "submit", class: "button", disabled: true },
     "Material anlegen",
   );
   const createForm = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Material anlegen"),
     field("Name", nameInput),
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Kategorie", categoryInput, "z. B. Bauholz oder Kleinteile"),
       field("Einheit", unitInput),
     ),
     categoryList,
     unitList,
-    el("div", { class: "materials-actions" }, createButton),
+    el("div", { class: "form-actions" }, createButton),
     message,
   );
 
@@ -105,21 +102,21 @@ export function render(container) {
   const priceDate = el("input", { type: "date", required: "", value: today() });
   const priceButton = el(
     "button",
-    { type: "submit", class: "materials-button", disabled: true },
+    { type: "submit", class: "button", disabled: true },
     "Preis eintragen",
   );
   const priceForm = el(
     "form",
-    { class: "materials-form", novalidate: "" },
+    { class: "form", novalidate: "" },
     el("h2", {}, "Preis eintragen"),
     field("Material", priceMaterial),
     el(
       "div",
-      { class: "materials-row" },
+      { class: "form-row" },
       field("Preis in Euro (netto) je Einheit", priceInput),
       field("Gilt ab", priceDate, "Der Preis gilt, bis ein neuerer beginnt."),
     ),
-    el("div", { class: "materials-actions" }, priceButton),
+    el("div", { class: "form-actions" }, priceButton),
     priceMessage,
   );
 

@@ -8,7 +8,7 @@ from typing import Any
 from sqlmodel import Session
 
 from timbertalk.features.planning import service
-from timbertalk.features.planning.models import EntryIn
+from timbertalk.features.planning.models import EntryIn, ProjectScheduleIn
 
 
 @dataclass(frozen=True)
@@ -116,6 +116,35 @@ def gantt_anzeigen(session: Session, args: dict) -> dict:
 
 
 @_register(
+    "gantt_verschieben",
+    "Verschiebt oder verlängert einen Projektbalken mit Versionsprüfung.",
+    "direkt",
+    {
+        "type": "object",
+        "required": ["projekt_id", "version"],
+        "properties": {
+            "projekt_id": {"type": "integer"},
+            "start": {"type": "string", "format": "date"},
+            "ende": {"type": "string", "format": "date"},
+            "dauer_tage": {"type": "integer"},
+            "version": {"type": "integer"},
+        },
+    },
+    {"type": "object", "required": ["status", "projekt"]},
+    {"projekt_id": 1, "start": "2026-12-03", "dauer_tage": 6, "version": 1},
+)
+def gantt_verschieben(session: Session, args: dict) -> dict:
+    data = ProjectScheduleIn(
+        start_date=date.fromisoformat(args["start"]) if args.get("start") else None,
+        end_date=date.fromisoformat(args["ende"]) if args.get("ende") else None,
+        duration_days=args.get("dauer_tage"),
+        version=args["version"],
+    )
+    project = service.move_project(session, args["projekt_id"], data)
+    return {"status": "ok", "projekt": project.model_dump(mode="json")}
+
+
+@_register(
     "tagesuebersicht",
     "Liefert die Termine und den offenen Projektstand für heute.",
     "lesen",
@@ -139,7 +168,22 @@ def call_tool(session: Session, name: str, args: dict[str, Any]) -> dict:
             "status": "fehler",
             "fehler": {"code": "unbekannt", "meldung": f"Werkzeug {name} gibt es nicht."},
         }
+    if not isinstance(args, dict):
+        return {
+            "status": "fehler",
+            "fehler": {"code": "ungueltig", "meldung": "Eingaben müssen ein Objekt sein."},
+        }
+    missing = [
+        field
+        for field in tool.schema_ein.get("required", [])
+        if field not in args or args[field] is None
+    ]
+    if missing:
+        return {
+            "status": "rueckfrage",
+            "rueckfrage": {"feld": missing[0], "frage": f"Bitte {missing[0]} angeben."},
+        }
     try:
         return tool.function(session, args)
-    except (ValueError, LookupError) as error:
+    except (TypeError, ValueError, LookupError) as error:
         return {"status": "fehler", "fehler": {"code": "ungueltig", "meldung": str(error)}}

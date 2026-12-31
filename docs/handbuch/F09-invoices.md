@@ -68,10 +68,11 @@ Die Statuswerte sind `draft`, `issued` und `cancelled`. Nur `draft` ist änderba
 
 Eine berechtigte Person öffnet den Reiter „Rechnungen“ und gibt eine Projektnummer ein:
 
-1. `invoices.js` sendet `POST /api/invoices`.
-2. `api.create()` prüft `finance.edit` und ruft `service.create_draft()` auf.
-3. Der Service ruft Projekt-, Kunden-, Stunden- und Material-Services auf und speichert Rechnung plus Positionen.
-4. Die Antwort enthält Summen und Positionen; die Oberfläche zeigt den Entwurf zur Prüfung.
+1. `invoices.js` sendet `POST /api/invoices/preview`; dabei wird noch nichts gespeichert.
+2. `api.preview()` prüft `finance.view` und ruft `service.preview()` auf.
+3. Die Oberfläche zeigt Positionen und Summen. Einzelne Quellpositionen können ausgeblendet und
+   Gruppen zusammengefasst werden; die Auswahl wird erneut als Vorschau berechnet.
+4. Erst „Entwurf speichern“ sendet `POST /api/invoices` (bei einem vorhandenen Entwurf `PUT`).
 5. Nach „Festschreiben (OK)“ sendet die Oberfläche `/release` mit `confirm: true`.
 6. Der Service vergibt eine Nummer im Format `JJJJ-000001` und setzt `issued`.
 

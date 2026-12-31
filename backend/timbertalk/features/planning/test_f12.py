@@ -5,7 +5,7 @@ from sqlmodel import Session
 from timbertalk.features.accounts import service as accounts
 from timbertalk.features.customers import service as customers
 from timbertalk.features.customers.models import CustomerInput
-from timbertalk.features.planning import service
+from timbertalk.features.planning import service, tools
 from timbertalk.features.planning.models import EntryIn, ProjectScheduleIn
 from timbertalk.features.projects import service as projects
 
@@ -61,3 +61,37 @@ def test_tagesuebersicht_und_doppelbelegung(session: Session) -> None:
     assert second.warnings
     overview = service.today_overview(session, person.id, True, date(2026, 12, 2))
     assert len(overview.entries) == 2
+
+
+def test_jedes_planungswerkzeug_wird_mit_seinem_beispiel_ausgefuehrt(session: Session) -> None:
+    project = _project(session)
+    person = accounts.create_account(session, "planer", "Max Berger", "journeyman")[0]
+
+    create_args = tools.TOOLS["termin_anlegen"].beispiel | {
+        "personen": [person.id],
+        "projekt_id": project.id,
+    }
+    created = tools.call_tool(session, "termin_anlegen", create_args)
+    assert created["entry"]["id"]
+
+    move_args = tools.TOOLS["termin_verschieben"].beispiel | {
+        "termin_id": created["entry"]["id"],
+        "personen": [person.id],
+        "projekt_id": project.id,
+    }
+    moved = tools.call_tool(session, "termin_verschieben", move_args)
+    assert moved["entry"]["start_date"] == "2026-12-11"
+
+    gantt = tools.call_tool(session, "gantt_anzeigen", tools.TOOLS["gantt_anzeigen"].beispiel)
+    assert gantt["status"] == "ok"
+    item = next(item for item in gantt["projekte"] if item["project_id"] == project.id)
+    gantt_args = tools.TOOLS["gantt_verschieben"].beispiel | {
+        "projekt_id": project.id,
+        "version": item["version"],
+    }
+    changed = tools.call_tool(session, "gantt_verschieben", gantt_args)
+    assert changed["status"] == "ok"
+
+    today = tools.call_tool(session, "tagesuebersicht", tools.TOOLS["tagesuebersicht"].beispiel)
+    assert today["day"] == "2026-12-10"
+    assert tools.call_tool(session, "termin_anlegen", {})["status"] == "rueckfrage"
