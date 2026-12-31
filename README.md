@@ -34,6 +34,29 @@ uv run python -m timbertalk.features.accounts.cli admin
 Das Konto bekommt wieder das Standardpasswort (`timbertalk-start`, falls nicht geändert); bei der
 nächsten Anmeldung legt man ein eigenes fest.
 
+## F9 und F12
+
+F9/S-15 berechnet aus bestätigten Stunden-, Material- und Fahrtbuchungen eine Rechnungsvorschau.
+Die Vorschau kann Positionen ausblenden oder Gruppen zusammenfassen. Erst nach dem Speichern des
+Entwurfs und einer ausdrücklichen Bestätigung wird die Rechnung mit fortlaufender Nummer
+festgeschrieben; danach ist sie nur noch stornierbar. PDF und XML/XRechnung stehen für eine
+festgeschriebene Rechnung bereit.
+
+F12/S-16 ergänzt den Kalender um eine Projekt-Gantt-Ansicht. Neue aktive Projekte erscheinen
+automatisch. Start, Ende und Dauer können mit Versionsprüfung verschoben werden; die
+Tagesübersicht zeigt Termine und offene Projekte. Die Aktionen sind zusätzlich als S-09-Werkzeuge
+registriert.
+
+## Prüfen
+
+```bash
+cd backend
+uv sync
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+```
+
 ## Aufbau
 
 ```

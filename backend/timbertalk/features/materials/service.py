@@ -208,6 +208,9 @@ def get_company(session: Session) -> Company:
 def save_company(session: Session, data: CompanyIn) -> Company:
     """Speichert die Stammdaten der Abrechnung (Firma, Logo, Bank, Fahrtkosten, USt)."""
     _require_amount(data.travel_rate_per_km, "Der Satz für Fahrten")
+    _require_amount(data.material_markup_percent, "Der Materialaufschlag")
+    if not isinstance(data.payment_terms_days, int) or not 0 <= data.payment_terms_days <= 365:
+        raise ValueError("Das Zahlungsziel muss zwischen 0 und 365 Tagen liegen.")
     if not data.vat_rate.is_finite() or not Decimal(0) <= data.vat_rate <= Decimal(100):
         raise ValueError("Die Umsatzsteuer muss zwischen 0 und 100 Prozent liegen.")
     if data.logo:
@@ -222,6 +225,11 @@ def save_company(session: Session, data: CompanyIn) -> Company:
     company.bank_name = data.bank_name.strip()
     company.iban = data.iban.replace(" ", "").upper()
     company.bic = data.bic.replace(" ", "").upper()
+    company.tax_number = data.tax_number.strip()
+    company.vat_id = data.vat_id.strip().upper()
+    company.payment_terms_days = data.payment_terms_days
+    company.discount_text = data.discount_text.strip()
+    company.material_markup_percent = data.material_markup_percent
     company.travel_rate_per_km = data.travel_rate_per_km
     company.vat_rate = data.vat_rate
     session.add(company)
@@ -490,6 +498,17 @@ def list_bookings(session: Session, project_id: int, show_prices: bool = True) -
     return [booking_info(session, booking, show_prices) for booking in session.exec(statement)]
 
 
+def list_confirmed_bookings(session: Session, project_id: int) -> list[Booking]:
+    """Liefert nur abrechenbare Material- und Fahrtbuchungen für andere Features."""
+    _require_project(session, project_id)
+    statement = (
+        select(Booking)
+        .where(Booking.project_id == project_id, Booking.status == STATUS_CONFIRMED)
+        .order_by(Booking.booking_date, Booking.id)
+    )
+    return list(session.exec(statement))
+
+
 def recent_choices(session: Session) -> RecentChoices:
     """Worauf und was im Betrieb zuletzt gebucht wurde – für „Zuletzt verwendet“ beim Buchen.
 
@@ -512,24 +531,33 @@ def recent_choices(session: Session) -> RecentChoices:
 
 
 def project_costs(session: Session, project_id: int) -> ProjectCosts:
-    """Die Kosten eines Projekts in Euro netto. Nur bestätigte Buchungen zählen.
-
-    Die Stunden sind noch 0: F4 (hours) bucht zwar Arbeitszeit auf Projekte, aber es ist nicht
-    festgelegt, welcher Stundensatz für welche Person gilt.
-    """
+    """Die Kosten eines Projekts in Euro netto, einschließlich bestätigter Arbeitszeit."""
     _require_project(session, project_id)
+    company = get_company(session)
     material = Decimal(0)
     travel = Decimal(0)
     statement = select(Booking).where(
         Booking.project_id == project_id, Booking.status == STATUS_CONFIRMED
     )
     for booking in session.exec(statement):
-        amount = to_cents(booking.quantity * booking.unit_price)
+        unit_price = booking.unit_price
+        if booking.kind == KIND_MATERIAL:
+            unit_price *= Decimal(1) + company.material_markup_percent / Decimal(100)
+        unit_price = to_cents(unit_price)
+        amount = to_cents(booking.quantity * unit_price)
         if booking.kind == KIND_MATERIAL:
             material += amount
         else:
             travel += amount
-    hours = Decimal(0)
+    # F4 liefert bestätigte Arbeitszeit in Stunden; der erste Stundensatz ist der gemeinsame
+    # Default, solange keine feinere Zuordnung nach Mitarbeiter gepflegt wird.
+    from timbertalk.features.hours import service as hours_service
+
+    total_minutes = hours_service.project_minutes(session, project_id)
+    hourly_rate = session.exec(select(HourlyRate).order_by(HourlyRate.name)).first()
+    hours = to_cents(
+        Decimal(total_minutes) / Decimal(60) * (hourly_rate.rate if hourly_rate else 0)
+    )
     return ProjectCosts(
         hours=to_cents(hours),
         material=to_cents(material),

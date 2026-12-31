@@ -10,6 +10,7 @@ import * as bookings from "./features/bookings/bookings.js";
 import * as employees from "./features/employees/employees.js";
 import * as timeaccount from "./features/timeaccount/timeaccount.js";
 import * as settings from "./features/settings/settings.js";
+import * as invoices from "./features/invoices/invoices.js";
 
 export const REITER = [
   start,
@@ -20,4 +21,5 @@ export const REITER = [
   timeaccount,
   employees,
   settings,
+  invoices,
 ];

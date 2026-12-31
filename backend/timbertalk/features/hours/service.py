@@ -390,6 +390,13 @@ def recent_projects(session: Session, account_id: int) -> list[int]:
     return list(session.exec(statement))
 
 
+def project_minutes(session: Session, project_id: int) -> int:
+    """Liefert die gebuchten Minuten eines Projekts für die Abrechnung."""
+    statement = select(HoursBooking.hours).where(HoursBooking.project_id == project_id)
+    total_hours = sum(session.exec(statement), ZERO)
+    return to_minutes(total_hours)
+
+
 def minutes_per_day(session: Session, account_id: int, start: date, end: date) -> dict[date, int]:
     """Gebuchte Minuten einer Person je Tag von start bis end – für das Stundenkonto (employees).
 

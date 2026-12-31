@@ -179,6 +179,7 @@ export async function render(panel) {
   const message = messageBox();
   const legend = el("ul", { class: "planning-legend", "aria-label": "Terminarten – zum Filtern antippen" });
   const content = el("div", { class: "planning-content" });
+  const ganttBox = el("section", { class: "planning-gantt" });
 
   panel.replaceChildren(
     el("h1", {}, "Kalender"),
@@ -186,8 +187,48 @@ export async function render(panel) {
     toolbar,
     legend,
     message,
+    ganttBox,
     content,
   );
+
+  async function loadGantt() {
+    try {
+      const [items, todayData] = await Promise.all([
+        getJson("/api/planning/gantt"),
+        getJson(`/api/planning/today?day=${today}`),
+      ]);
+      const rows = items.map((item) => {
+        const row = el("div", { class: "planning-gantt-item" });
+        row.append(el("span", {}, `${item.name} (${item.customer_name}) · ${item.start_date || "offen"} – ${item.end_date || "offen"} · ${item.status}`));
+        if (item.start_date && item.end_date) {
+          const change = async (payload) => {
+            try {
+              await sendJson("PATCH", `/api/planning/gantt/projects/${item.project_id}`, { ...payload, version: item.version });
+              await loadGantt();
+            } catch (error) {
+              message.show(error.message, true);
+            }
+          };
+          const move = (delta) => change({ start_date: addDays(item.start_date, delta), end_date: addDays(item.end_date, delta) });
+          const span = Math.round((parseDate(item.end_date) - parseDate(item.start_date)) / 86400000) + 1;
+          row.append(
+            el("button", { type: "button", class: "button-quiet", onclick: () => move(-1) }, "← 1 Tag"),
+            el("button", { type: "button", class: "button-quiet", onclick: () => move(1) }, "→ 1 Tag"),
+            el("button", { type: "button", class: "button-quiet", onclick: () => change({ duration_days: span + 1 }) }, "Verlängern"),
+            el("button", { type: "button", class: "button-quiet", disabled: span <= 1, onclick: () => change({ duration_days: span - 1 }) }, "Verkürzen"),
+          );
+        }
+        return row;
+      });
+      ganttBox.replaceChildren(
+        el("h2", {}, "Projekt-Gantt"),
+        el("p", { class: "hint" }, `Heute: ${todayData.entries.length} Termin(e), ${todayData.open_project_count} offene Projekte.`),
+        ...rows,
+      );
+    } catch (error) {
+      ganttBox.replaceChildren(el("p", { class: "hint" }, `Gantt nicht verfügbar: ${error.message}`));
+    }
+  }
 
   // Die Legende: je Art ein Knopf mit farbigem Kästchen und Namen – gedrückt heißt „nur diese
   // zeigen“ (aria-pressed). Dazu „Feiertag“ (nur Erklärung, kein Filter) und, sobald gefiltert
@@ -1344,4 +1385,5 @@ export async function render(panel) {
     anchor = mondayOf(anchor); // die Woche beginnt beim ersten Öffnen am Montag
   }
   await load();
+  await loadGantt();
 }

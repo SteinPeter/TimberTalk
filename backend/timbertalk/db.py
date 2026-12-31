@@ -4,7 +4,7 @@
 from collections.abc import Iterator
 from functools import lru_cache
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -48,7 +48,27 @@ def get_session() -> Iterator[Session]:
 
 def create_tables() -> None:
     """Legt fehlende Tabellen an. Richtige Migrationen kommen erst mit Feature F3."""
-    SQLModel.metadata.create_all(get_engine())
+    engine = get_engine()
+    SQLModel.metadata.create_all(engine)
+    # Kleine, rückwärtskompatible Migration für die Rechnungsstammdaten. Das Projekt hat
+    # bewusst noch kein Migrationsframework; neue optionale F5-Spalten dürfen einen bestehenden
+    # Demo-Betrieb deshalb nicht beim Start brechen.
+    if engine.dialect.name == "sqlite":
+        additions = {
+            "tax_number": "TEXT NOT NULL DEFAULT ''",
+            "vat_id": "TEXT NOT NULL DEFAULT ''",
+            "payment_terms_days": "INTEGER NOT NULL DEFAULT 14",
+            "discount_text": "TEXT NOT NULL DEFAULT ''",
+            "material_markup_percent": "TEXT NOT NULL DEFAULT '0'",
+        }
+        existing = {column["name"] for column in inspect(engine).get_columns("materials_company")}
+        missing = additions.keys() - existing
+        if missing:
+            with engine.begin() as connection:
+                for name in missing:
+                    connection.execute(
+                        text(f"ALTER TABLE materials_company ADD COLUMN {name} {additions[name]}")
+                    )
 
 
 def database_ok() -> bool:

@@ -22,7 +22,7 @@ def test_widgets_werden_in_den_feature_ordnern_gefunden() -> None:
 @pytest.mark.parametrize("widget", service.available_widgets(), ids=lambda w: w.id)
 def test_jedes_widget_hat_titel_und_render(widget) -> None:
     # Der Vertrag aus frontend/features/start/start.js: title und render(container).
-    text = (service.FEATURES_DIR.parent / widget.path.lstrip("/")).read_text()
+    text = (service.FEATURES_DIR.parent / widget.path.lstrip("/")).read_text(encoding="utf-8")
     assert re.search(r"export const title = ", text), widget.id
     assert re.search(r"export (async )?function render\(", text), widget.id
 

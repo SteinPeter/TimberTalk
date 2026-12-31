@@ -29,10 +29,12 @@ from timbertalk.features.planning.models import (
     Decision,
     EntryIn,
     EntryInfo,
+    GanttItem,
     IcalLink,
     IcalToken,
     KindInfo,
     PersonRef,
+    ProjectScheduleIn,
     RequestIn,
     RequestInfo,
     Resource,
@@ -40,7 +42,9 @@ from timbertalk.features.planning.models import (
     ResourceIn,
     ResourceInfo,
     SavedEntry,
+    TodayOverview,
 )
+from timbertalk.features.projects import service as projects_service
 
 # Ein Termin dauert höchstens ein Jahr; gelesen werden höchstens zwei Monate auf einmal.
 MAX_ENTRY_DAYS = 366
@@ -280,6 +284,64 @@ def list_entries(
     )
     names = _names(session)
     return [_info(session, entry, names) for entry in session.exec(statement)]
+
+
+def gantt(session: Session, start: date | None = None, end: date | None = None) -> list[GanttItem]:
+    """Liefert die einfachen Projektbalken. Projekte sind dadurch automatisch sichtbar."""
+    projects = projects_service.list_projects(session, include_archived=False)
+    people_names = _names(session)
+    result: list[GanttItem] = []
+    for project in projects:
+        if start is not None and project.end_date is not None and project.end_date < start:
+            continue
+        if end is not None and project.start_date is not None and project.start_date > end:
+            continue
+        assigned: set[int] = set()
+        if project.start_date is not None and project.end_date is not None:
+            statement = select(CalendarEntry).where(
+                CalendarEntry.project_id == project.id,
+                CalendarEntry.start_date <= project.end_date,
+                CalendarEntry.end_date >= project.start_date,
+            )
+            for entry in session.exec(statement):
+                assigned.update(_assigned(session, entry.id))
+        result.append(
+            GanttItem(
+                project_id=project.id,
+                name=project.name,
+                customer_name=project.customer_name,
+                start_date=project.start_date,
+                end_date=project.end_date,
+                status=project.status,
+                version=project.version,
+                people=[
+                    PersonRef(
+                        id=person_id,
+                        display_name=people_names.get(person_id, f"Person {person_id}"),
+                    )
+                    for person_id in sorted(assigned)
+                ],
+            )
+        )
+    return result
+
+
+def move_project(session: Session, project_id: int, data: ProjectScheduleIn):
+    """Verschiebt oder verlängert einen Projektbalken mit Versionsprüfung."""
+    fields = data.model_dump(exclude={"version"}, exclude_none=True)
+    if not fields:
+        raise ValueError("Bitte einen neuen Zeitraum angeben.")
+    return projects_service.update_project(session, project_id, fields, data.version)
+
+
+def today_overview(
+    session: Session, viewer_id: int, view_all: bool, day: date | None = None
+) -> TodayOverview:
+    day = day or date.today()
+    entries = list_entries(session, day, day, viewer_id, view_all)
+    projects = projects_service.list_projects(session, include_archived=False)
+    open_count = sum(project.status not in {"abgeschlossen", "abgerechnet"} for project in projects)
+    return TodayOverview(day=day, entries=entries, open_project_count=open_count)
 
 
 def absence_days(session: Session, account_id: int, start: date, end: date) -> dict[date, str]:
